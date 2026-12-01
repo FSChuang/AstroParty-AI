@@ -1,0 +1,11 @@
+{
+  "description": "Milestone 6 held-out confirmatory evaluation. Primary comparison: global versus hysteresis. Other pairings and family-specific results are secondary/exploratory; confidence intervals are unadjusted for multiple comparisons.",
+  "primaryComparison": ["global", "hysteresis"],
+  "strategies": ["baseline", "fixed", "strategic", "hysteresis", "global-no-switch", "global"],
+  "families": ["open", "clustered", "chokepoint"],
+  "mapsPerFamily": 20,
+  "seedStart": 6000,
+  "maxTicks": 3600,
+  "simulationConfig": "configs/team_resource_battle.json",
+  "generatorConfigsDir": "configs/procgen"
+}

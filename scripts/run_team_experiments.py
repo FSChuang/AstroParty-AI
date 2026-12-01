@@ -102,7 +102,8 @@ def parse_args():
     parser.add_argument("--config", default="configs/team_resource_battle.json")
     parser.add_argument("--map", dest="map_path", default="configs/maps/team_arena.json")
     parser.add_argument("--max-ticks", type=int, default=3600)
-    strategy_choices = ["strategic", "baseline", "fixed", "hysteresis"]
+    strategy_choices = ["strategic", "baseline", "baseline-shooting", "fixed", "hysteresis",
+                        "global", "global-no-switch"]
     parser.add_argument("--team0-strategy", choices=strategy_choices, default="strategic")
     parser.add_argument("--team1-strategy", choices=strategy_choices, default="baseline")
     parser.add_argument("--runs", type=int, default=20)
