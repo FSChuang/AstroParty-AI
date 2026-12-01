@@ -152,12 +152,11 @@ TEST_SUITE("AI diagnostics: scenario 3 (resource pickup and return)") {
         MapDefinition map = MapDefinition::loadFromFile(configsDir / "maps/team_arena.json");
         World world(config, map);
 
-        auto team0Strategy = astroparty::ai::makeTeamStrategyByName("strategic");
-        auto team1Strategy = astroparty::ai::makeTeamStrategyByName("baseline");
-        auto controllers = astroparty::ai::makeTeamControllers(world, "strategic", "baseline");
+        auto controllerSet = astroparty::ai::makeTeamControllerSet(world, "strategic", "baseline");
 
         const auto [result, diagnostics] =
-            runInstrumentedTeamMatch(world, controllers, 3600, team0Strategy, team1Strategy);
+            runInstrumentedTeamMatch(world, controllerSet.controllers, 3600, controllerSet.strategies[0],
+                                     controllerSet.strategies[1]);
 
         const bool anyDelivery =
             !diagnostics.teams[0].deliveryLatenciesTicks.empty() || !diagnostics.teams[1].deliveryLatenciesTicks.empty();
@@ -226,12 +225,11 @@ TEST_SUITE("diagnostics::runInstrumentedTeamMatch") {
         config.mode = GameMode::TeamResourceBattle;
         World world(config, buildDiagnosticsTeamMap());
 
-        auto team0Strategy = astroparty::ai::makeTeamStrategyByName("strategic");
-        auto team1Strategy = astroparty::ai::makeTeamStrategyByName("baseline");
-        auto controllers = astroparty::ai::makeTeamControllers(world, "strategic", "baseline");
+        auto controllerSet = astroparty::ai::makeTeamControllerSet(world, "strategic", "baseline");
 
         const auto [result, diagnostics] =
-            runInstrumentedTeamMatch(world, controllers, 1800, team0Strategy, team1Strategy);
+            runInstrumentedTeamMatch(world, controllerSet.controllers, 1800, controllerSet.strategies[0],
+                                     controllerSet.strategies[1]);
 
         CHECK(result.ticksElapsed <= 1800);
         for (int teamId = 0; teamId < 2; ++teamId) {

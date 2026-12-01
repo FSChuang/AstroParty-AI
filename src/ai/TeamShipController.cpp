@@ -25,6 +25,9 @@ core::ShipAction TeamShipController::decide(const core::World& world, int contro
         return core::ShipAction{};  // Misconfigured controller; fail safe rather than crash.
     }
     const auto index = static_cast<std::size_t>(std::distance(teamShipIds_.begin(), position));
+    if (index >= goals.size()) {
+        return core::ShipAction{}; // Invalid strategy output; fail safe.
+    }
     const ShipGoal& goal = goals[index];
 
     const entities::Ship& self = world.ships()[static_cast<std::size_t>(controlledShipId)];

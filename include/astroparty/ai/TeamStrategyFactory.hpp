@@ -21,6 +21,9 @@ namespace astroparty::ai {
 //                   Milestone 3 as the primary comparison point (see
 //                   docs/ARCHITECTURE.md's "Baseline opponent" section).
 //                   Unchanged.
+//   "baseline-shooting" -- corrected baseline whose reactive Defender
+//                   attacks intruders; "baseline" remains the historical
+//                   non-shooting comparator for reproducibility.
 //   "fixed"      -- FixedRoleTeamStrategy (Milestone 5): a literally fixed
 //                   Collector/Defender/Interceptor assignment by ship
 //                   index, never reassigned for strategic reasons.

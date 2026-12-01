@@ -42,6 +42,7 @@ add_executable(astroparty_tests
     test_fixed_role_strategy.cpp
     test_hysteresis_strategy.cpp
     test_match_diagnostics.cpp
+    test_global_assignment.cpp
 )
 target_link_libraries(astroparty_tests PRIVATE
     astroparty_sim

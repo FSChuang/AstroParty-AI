@@ -4,6 +4,7 @@
 
 using astroparty::core::TeamMatchOutcome;
 using astroparty::core::TeamMatchState;
+using astroparty::core::TeamMatchTerminationCause;
 
 TEST_SUITE("TeamMatchState") {
     TEST_CASE("a fresh match with scores below the winning threshold is undecided") {
@@ -21,6 +22,7 @@ TEST_SUITE("TeamMatchState") {
         CHECK(state.outcome() == TeamMatchOutcome::TeamWon);
         REQUIRE(state.winningTeamId().has_value());
         CHECK(*state.winningTeamId() == 0);
+        CHECK(state.terminationCause() == TeamMatchTerminationCause::ScoreLimit);
     }
 
     TEST_CASE("both teams reaching the winning score simultaneously is resolved by higher score") {
@@ -29,6 +31,7 @@ TEST_SUITE("TeamMatchState") {
 
         CHECK(state.outcome() == TeamMatchOutcome::TeamWon);
         CHECK(*state.winningTeamId() == 0);
+        CHECK(state.terminationCause() == TeamMatchTerminationCause::TimeLimit);
     }
 
     TEST_CASE("both teams reaching an equal score at or above the threshold simultaneously is a draw") {
@@ -37,6 +40,7 @@ TEST_SUITE("TeamMatchState") {
 
         CHECK(state.outcome() == TeamMatchOutcome::Draw);
         CHECK_FALSE(state.winningTeamId().has_value());
+        CHECK(state.terminationCause() == TeamMatchTerminationCause::None);
     }
 
     TEST_CASE("the higher-scoring team wins when the match tick budget expires") {

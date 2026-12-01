@@ -18,11 +18,27 @@ const char* outcomeToString(TeamMatchResultOutcome outcome) {
     return "Timeout";  // Unreachable for a valid enum value; keeps -Wreturn-type satisfied.
 }
 
+const char* terminationReasonToString(TeamMatchTerminationReason reason) {
+    switch (reason) {
+        case TeamMatchTerminationReason::ScoreLimit:
+            return "ScoreLimit";
+        case TeamMatchTerminationReason::TimeLimitDecision:
+            return "TimeLimitDecision";
+        case TeamMatchTerminationReason::TimeLimitDraw:
+            return "TimeLimitDraw";
+        case TeamMatchTerminationReason::ExternalRunnerTimeout:
+            return "ExternalRunnerTimeout";
+    }
+    return "ExternalRunnerTimeout";
+}
+
 }  // namespace
 
 std::string TeamMatchResult::toJsonString() const {
     nlohmann::json json;
+    json["schemaVersion"] = 2;
     json["outcome"] = outcomeToString(outcome);
+    json["terminationReason"] = terminationReasonToString(terminationReason);
     json["winningTeamId"] = winningTeamId ? nlohmann::json(*winningTeamId) : nlohmann::json(nullptr);
     json["ticksElapsed"] = ticksElapsed;
     json["teamScores"] = teamScores;
