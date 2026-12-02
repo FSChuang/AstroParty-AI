@@ -27,6 +27,7 @@ using astroparty::core::World;
 using astroparty::headless::runTeamMatch;
 using astroparty::headless::TeamMatchResult;
 using astroparty::headless::TeamMatchResultOutcome;
+using astroparty::headless::TeamMatchTerminationReason;
 using astroparty::input::IShipController;
 
 namespace {
@@ -93,6 +94,7 @@ TEST_SUITE("headless::runTeamMatch") {
         REQUIRE(result.winningTeamId.has_value());
         CHECK(*result.winningTeamId == 0);
         CHECK(result.teamScores[0] == 1);
+        CHECK(result.terminationReason == TeamMatchTerminationReason::ScoreLimit);
     }
 
     TEST_CASE("a match that never resolves times out at the runner's own maxTicks") {
@@ -109,6 +111,37 @@ TEST_SUITE("headless::runTeamMatch") {
         CHECK(result.outcome == TeamMatchResultOutcome::Timeout);
         CHECK_FALSE(result.winningTeamId.has_value());
         CHECK(result.ticksElapsed == 5);
+        CHECK(result.terminationReason == TeamMatchTerminationReason::ExternalRunnerTimeout);
+    }
+
+    TEST_CASE("reports a time-limit decision separately from a score-limit victory") {
+        SimulationConfig config;
+        config.mode = GameMode::TeamResourceBattle;
+        config.winningScore = 10;
+        config.maxMatchTicks = 1;
+        MapDefinition map = buildTeamMap();
+        const Vector2 spot{20.0f, 150.0f};
+        map.shipSpawns[0].position = spot;
+        map.resourceSpawnPoints = {spot};
+        World world(config, map);
+        auto controllers = makeBaselineControllers();
+
+        const TeamMatchResult result = runTeamMatch(world, controllers, 10);
+        CHECK(result.outcome == TeamMatchResultOutcome::TeamWon);
+        CHECK(result.terminationReason == TeamMatchTerminationReason::TimeLimitDecision);
+    }
+
+    TEST_CASE("reports a time-limit draw separately from an external timeout") {
+        SimulationConfig config;
+        config.mode = GameMode::TeamResourceBattle;
+        config.winningScore = 10;
+        config.maxMatchTicks = 1;
+        World world(config, buildTeamMap());
+        auto controllers = makeBaselineControllers();
+
+        const TeamMatchResult result = runTeamMatch(world, controllers, 10);
+        CHECK(result.outcome == TeamMatchResultOutcome::Draw);
+        CHECK(result.terminationReason == TeamMatchTerminationReason::TimeLimitDraw);
     }
 
     TEST_CASE("runTeamMatch rejects a world not in TeamResourceBattle mode") {
@@ -190,6 +223,8 @@ TEST_SUITE("headless::runTeamMatch") {
         const nlohmann::json json = nlohmann::json::parse(result.toJsonString());
 
         CHECK(json.at("outcome").get<std::string>() == "TeamWon");
+        CHECK(json.at("schemaVersion").get<int>() == 2);
+        CHECK(json.at("terminationReason").get<std::string>() == "ExternalRunnerTimeout");
         CHECK(json.at("winningTeamId").get<int>() == 0);
         CHECK(json.at("ticksElapsed").get<int>() == 500);
         CHECK(json.at("teamScores").get<std::vector<int>>() == std::vector<int>{3, 1});

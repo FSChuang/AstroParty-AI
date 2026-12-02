@@ -103,6 +103,22 @@ TEST_SUITE("BaselineTeamStrategy") {
         CHECK(*goals[2].targetShipId == 5);
     }
 
+    TEST_CASE("historical baseline remains non-shooting while corrected baseline can fire") {
+        SimulationConfig config;
+        config.mode = GameMode::TeamResourceBattle;
+        MapDefinition map = buildTeamMap();
+        map.shipSpawns[2] = ShipSpawnPoint{Vector2{100.0f, 150.0f}, 90.0f, 0};
+        map.shipSpawns[5] = ShipSpawnPoint{Vector2{200.0f, 150.0f}, 180.0f, 1};
+        World world(config, map);
+        auto historical = std::make_shared<BaselineTeamStrategy>();
+        auto corrected = std::make_shared<BaselineTeamStrategy>(true);
+        TeamShipController historicalController(historical, 0, kTeam0Ships);
+        TeamShipController correctedController(corrected, 0, kTeam0Ships);
+
+        CHECK_FALSE(historicalController.decide(world, 2).shoot);
+        CHECK(correctedController.decide(world, 2).shoot);
+    }
+
     TEST_CASE("a carrying ship always switches to Collector-deliver, overriding its fixed role") {
         SimulationConfig config;
         config.mode = GameMode::TeamResourceBattle;

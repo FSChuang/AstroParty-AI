@@ -1,10 +1,14 @@
-# AI Evaluation and Improvement (Milestone 5)
+# AI Evaluation and Improvement (Milestones 5-6)
 
-This document covers the Milestone 5 work: an audit of the existing AI
+The first seven sections preserve the Milestone 5 work: an audit of the existing AI
 system, measured diagnostics of its actual behavior, two new team
 strategies compared against the existing ones, and a 360-match study across
 60 procedurally generated maps (Milestone 4). It assumes familiarity with
 `docs/ARCHITECTURE.md`'s "AI module" section and does not repeat it.
+Milestone 6 corrections and the held-out global-assignment evaluation are
+documented in Section 8 and [`GLOBAL_ASSIGNMENT.md`](GLOBAL_ASSIGNMENT.md).
+The checked-in M5 CSV/plots remain historical artifacts and are not rewritten
+under the corrected schema.
 
 ## 1. The AI system, reviewed layer by layer
 
@@ -43,16 +47,15 @@ a drop-in instrumented replacement for `headless::runTeamMatch`:
   This project's physics has no ship-vs-ship collision at all, so this is
   the only kind of solid-geometry contact a ship can have.
 - **Role changes**: ticks where a team strategy's returned `ShipRole` for
-  a ship differs from the previous tick's, observed via a read-only query
-  to the team's own `ITeamStrategy` (the exact same object driving play).
+  a ship differs from the previous tick's. M5's CLI accidentally observed
+  a separately constructed strategy instance; M6's `makeTeamControllerSet`
+  now supplies the exact object driving play.
 - **Delivery latency**: ticks between a resource being picked up and that
   team's score increasing from delivering it (not merely dropped on
   elimination) -- one sample per successful delivery.
-- **Successful hits**: in this project's one-hit-kill combat model (see
-  `core::Collisions::resolveShipBulletCollisions`), "a bullet landed" and
-  "a ship was eliminated" are the same event -- `World::shipsDestroyed()`
-  (already reported by `headless::TeamMatchResult`) *is* this count; it is
-  not duplicated here.
+- **Deaths suffered**: the historical JSON name `shipsDestroyed[team]`
+  counts ships on that team that were eliminated. It does not attribute a
+  hit or kill to the shooter and must not be used as an offensive metric.
 
 ### Findings from real matches (before any AI change)
 
@@ -112,7 +115,7 @@ latencies above, and is recorded here as a known limitation (see
 
 ## 3. Strategy variants
 
-All four strategies implement the identical `ai::ITeamStrategy` interface
+All strategies implement the identical `ai::ITeamStrategy` interface
 and are selectable by name via `ai::makeTeamStrategyByName()` (and
 therefore via `--team0-strategy`/`--team1-strategy` on both
 `AstroPartyAI-headless` and `AstroPartyAI --mode team`):
@@ -123,6 +126,9 @@ therefore via `--team0-strategy`/`--team1-strategy` on both
 | `strategic` | `UtilityTeamStrategy` | Unchanged since Milestone 3 |
 | `fixed` | `FixedRoleTeamStrategy` | **New.** Variant A |
 | `hysteresis` | `HysteresisTeamStrategy` | **New.** Variant C |
+| `baseline-shooting` | `BaselineTeamStrategy(true)` | M6 corrected baseline; historical `baseline` is unchanged |
+| `global-no-switch` | `GlobalAssignmentTeamStrategy` | M6 exact-assignment ablation |
+| `global` | `GlobalAssignmentTeamStrategy` | M6 exact assignment with concrete-task switching cost |
 
 ### Variant A: `FixedRoleTeamStrategy` ("fixed")
 
@@ -163,9 +169,9 @@ oscillation when a threat hovers near the boundary.
   no longer carrying) or has cleared a radius **1.5x wider** than the one
   that triggered the commitment. Both halves -- the time floor and the
   wider exit radius -- are the hysteresis band.
-- **Computational cost**: `O(teamShipIds.size())` per call, identical
-  order to `UtilityTeamStrategy`, plus `O(1)` hash-map bookkeeping per
-  ship.
+- **Computational cost**: generally `O(n(n+r))` because nearest-ship and
+  nearest-resource scans are nested across assignments (`n=3` here), plus
+  `O(1)` hash-map bookkeeping per ship.
 - This is the project's **first stateful** team strategy. Since every
   `ai::TeamShipController` on a team calls `assignGoals()` independently
   with identical inputs (up to 3x per real tick), `assignGoals()` caches
@@ -268,6 +274,12 @@ runs in ~3 seconds end to end.
 No claim above is extrapolated beyond this data: a different map count,
 arena size, or tick budget was not tested and may shift these numbers.
 
+The M5 `timeoutRate` field only recognized an external runner timeout. A
+match resolved by `SimulationConfig.maxMatchTicks` was serialized as
+`TeamWon`/`Draw`, so the reported zero timeout rate obscured that 359 of 360
+matches reached 3600 ticks. Schema v2 now reports those as
+`TimeLimitDecision` or `TimeLimitDraw` without changing who wins.
+
 ## 6. Ablations
 
 - **Dynamic vs. no reassignment**: `strategic`/`hysteresis` (dynamic) vs.
@@ -297,3 +309,112 @@ arena size, or tick budget was not tested and may shift these numbers.
 - `HysteresisTeamStrategy`'s constants (90-tick floor, 1.5x exit
   multiplier) were chosen directly from the diagnosed problem's scale, not
   independently tuned via a parameter sweep.
+
+## 8. Milestone 6 correctness changes and evaluation contract
+
+### Result and diagnostic semantics
+
+- `TeamMatchResult` schema v2 adds `terminationReason` with four disjoint
+  values: score-limit victory, time-limit decision by score, time-limit
+  draw, and external runner timeout. Existing `outcome` remains unchanged.
+- The M5 `lowProgressTicks` field is retained unchanged for compatibility.
+  M6 analysis uses `objectiveLowProgressTicks / activeGoalTicks`: only alive
+  ships with a meaningful, unchanged concrete task are eligible, and a tick
+  is flagged when distance to that objective improves by less than 25 world
+  units across a 120-sample window. Death, respawn waiting, missing goals,
+  and task changes reset the window.
+- `makeTeamControllerSet` supplies diagnostics with the exact strategy
+  instances used by controllers. No stateful strategy is reconstructed for
+  observation.
+- `baseline` remains the historical non-shooting-Defender comparator.
+  `baseline-shooting` is the corrected selectable variant; M5 results remain
+  reproducible with `baseline`.
+
+### Global assignment and ablation
+
+`global` and `global-no-switch` use the same concrete tasks, utility
+features, capacity constraints, exact exhaustive solver, steering, and
+physics. Their sole difference is switching penalty 0.35 versus zero.
+`strategic` remains the priority-rule greedy allocator and is not described
+as global utility maximization. Full algorithm details are in
+[`GLOBAL_ASSIGNMENT.md`](GLOBAL_ASSIGNMENT.md).
+
+### Held-out design
+
+`experiments/configs/m6_global_assignment.json` uses seeds 6000-6019, never
+M5's 1000-1019, for 20 maps in each of open/clustered/chokepoint. All pairs
+of `{baseline, fixed, strategic, hysteresis, global-no-switch, global}` are
+run on both sides: 30 matches per map, 1,800 matches total. The predeclared
+primary comparison is `global` versus `hysteresis`. Map-paired bootstrap
+intervals are computed per family and overall; other pairs and per-family
+claims are secondary/exploratory and intervals are not adjusted for the
+many comparisons.
+
+The manifest stores seed and SHA-256 for every map plus hashes of simulation,
+experiment, and generator configurations. The pipeline rejects incomplete
+match matrices and duplicate `(family, map, team0, team1)` rows.
+
+## 9. Milestone 6 held-out results
+
+The completed matrix contains 1,800 unique matches on 60 maps. Each strategy
+appears in 600 matches (five opponents, both sides, all maps). Overall rates
+across those appearances are:
+
+| Strategy | Win | Draw | Mean score differential |
+|---|---:|---:|---:|
+| baseline | 0.145 | 0.327 | -0.620 |
+| fixed | 0.105 | 0.315 | -0.775 |
+| strategic | 0.342 | 0.348 | +0.073 |
+| hysteresis | 0.335 | 0.363 | +0.070 |
+| global-no-switch | 0.550 | 0.325 | +0.678 |
+| global | 0.520 | 0.328 | +0.573 |
+
+These overall win rates mix opponents and are descriptive. The predeclared
+confirmatory comparison is the paired `global`-versus-`hysteresis` result:
+
+| Maps | Global minus hysteresis win-rate difference | 95% map-bootstrap CI | Score-differential difference | 95% CI |
+|---:|---:|---:|---:|---:|
+| 60 | +0.367 | [+0.242, +0.492] | +1.067 | [+0.667, +1.450] |
+
+The unadjusted family-specific win differences were +0.500 open, +0.275
+clustered, and +0.325 chokepoint; those are secondary comparisons. On this
+held-out configuration, the data support that the declared global utility
+model outperformed the existing hysteresis allocator. They do not establish
+optimal gameplay, transfer to other physics, or independence from the shared
+motion-control limitations.
+
+The same global advantage over `strategic` was +0.367 overall, 95% CI
+[+0.233, +0.492]. Exact resource capacity also produced zero duplicate
+resource-target assignments, versus 1,391 excess same-resource assignments
+per `strategic` appearance on average (the latter is a tick-accumulated
+count, not a number of distinct resources).
+
+### Switching-cost ablation
+
+`global` reduced mean task changes from 38.14 to 20.26 per appearance, so
+the penalty clearly regularized assignment changes. It did **not** improve
+the held-out outcome: `global-no-switch` minus `global` was +0.092 win rate,
+95% CI [-0.033, +0.217], and +0.300 score differential, 95% CI
+[-0.083, +0.683]. Both intervals include zero. The correct conclusion is
+that switching cost reduced churn but provided no demonstrated performance
+benefit at coefficient 0.35; numerically, the zero-cost ablation was better.
+
+### Termination and overhead
+
+Of 1,800 matches, 1,186 were time-limit decisions, 602 were time-limit
+draws, 12 reached the score limit early, and zero hit the external runner
+timeout. This makes the former M5 timeout ambiguity visible: 99.3% of M6
+matches were decided at the internal time limit.
+
+Mean observed team-decision time was approximately 13.83 microseconds for
+`global`, 13.87 for `global-no-switch`, 2.07 for `hysteresis`, and 1.50 for
+`strategic` on the local Apple Clang build. Global evaluated about 91
+complete assignments per decision from about 7.95 candidates. Its decision
+cost was roughly 6.7x hysteresis but remained far below the 16.7 ms budget
+of a 60 Hz tick. Timing is observational, machine-dependent, and never
+affects simulation state.
+
+All intervals in `experiments/m6/analysis/pairwise_comparison.csv` use
+2,000 percentile bootstrap resamples over maps. Except for the predeclared
+overall global-versus-hysteresis comparison, they are exploratory and not
+adjusted for multiple comparisons.

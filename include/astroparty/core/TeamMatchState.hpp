@@ -6,6 +6,7 @@
 namespace astroparty::core {
 
 enum class TeamMatchOutcome { Undecided, TeamWon, Draw };
+enum class TeamMatchTerminationCause { None, ScoreLimit, TimeLimit };
 
 // Tracks whether a Team Resource Battle match is decided, mirroring
 // MatchState's role for Classic Deathmatch but for a completely different
@@ -30,10 +31,12 @@ public:
 
     // Valid only when outcome() == TeamMatchOutcome::TeamWon.
     [[nodiscard]] std::optional<int> winningTeamId() const noexcept { return winningTeamId_; }
+    [[nodiscard]] TeamMatchTerminationCause terminationCause() const noexcept { return terminationCause_; }
 
 private:
     TeamMatchOutcome outcome_ = TeamMatchOutcome::Undecided;
     std::optional<int> winningTeamId_;
+    TeamMatchTerminationCause terminationCause_ = TeamMatchTerminationCause::None;
 };
 
 }  // namespace astroparty::core

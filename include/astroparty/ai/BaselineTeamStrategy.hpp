@@ -24,8 +24,17 @@ namespace astroparty::ai {
 // matters for a fair comparison.
 class BaselineTeamStrategy final : public ITeamStrategy {
 public:
+    // false preserves the exact Milestone 3/5 baseline, whose Defender
+    // chases but does not fire because Defender goals use moveToward().
+    // true is the corrected selectable variant and emits an Interceptor
+    // goal while an intruder is in the defense radius.
+    explicit BaselineTeamStrategy(bool defenderShoots = false) noexcept : defenderShoots_(defenderShoots) {}
+
     [[nodiscard]] std::vector<ShipGoal> assignGoals(const core::World& world, int teamId,
                                                       const std::vector<int>& teamShipIds) override;
+
+private:
+    bool defenderShoots_;
 };
 
 }  // namespace astroparty::ai

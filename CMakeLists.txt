@@ -78,10 +78,12 @@ add_library(astroparty_sim STATIC
     src/ai/Steering.cpp
     src/ai/UnitBehaviors.cpp
     src/ai/TeamObservations.cpp
+    src/ai/ExactAssignmentSolver.cpp
     src/ai/BaselineTeamStrategy.cpp
     src/ai/UtilityTeamStrategy.cpp
     src/ai/FixedRoleTeamStrategy.cpp
     src/ai/HysteresisTeamStrategy.cpp
+    src/ai/GlobalAssignmentTeamStrategy.cpp
     src/ai/TeamStrategyFactory.cpp
     src/ai/TeamControllerFactory.cpp
     src/ai/TeamShipController.cpp

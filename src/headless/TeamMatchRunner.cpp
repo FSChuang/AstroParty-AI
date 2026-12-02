@@ -7,6 +7,7 @@ namespace astroparty::headless {
 using core::GameMode;
 using core::ShipAction;
 using core::TeamMatchOutcome;
+using core::TeamMatchTerminationCause;
 using core::World;
 using input::IShipController;
 
@@ -52,6 +53,14 @@ TeamMatchResult runTeamMatch(World& world, std::vector<std::unique_ptr<IShipCont
         result.outcome = TeamMatchResultOutcome::Draw;
     } else {
         result.outcome = TeamMatchResultOutcome::Timeout;
+    }
+    if (world.teamMatchState().terminationCause() == TeamMatchTerminationCause::ScoreLimit) {
+        result.terminationReason = TeamMatchTerminationReason::ScoreLimit;
+    } else if (world.teamMatchState().terminationCause() == TeamMatchTerminationCause::TimeLimit) {
+        result.terminationReason = outcome == TeamMatchOutcome::Draw ? TeamMatchTerminationReason::TimeLimitDraw
+                                                                    : TeamMatchTerminationReason::TimeLimitDecision;
+    } else {
+        result.terminationReason = TeamMatchTerminationReason::ExternalRunnerTimeout;
     }
     return result;
 }

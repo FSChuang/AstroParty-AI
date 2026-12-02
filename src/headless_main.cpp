@@ -29,12 +29,9 @@
 
 namespace {
 
-// Which strategy a team uses in a Team Resource Battle headless run.
-// "strategic" is this project's real strategic AI (UtilityTeamStrategy);
-// "baseline" is the simpler fixed-role opponent (BaselineTeamStrategy) --
-// see docs/ARCHITECTURE.md's "Baseline opponent" section. Choosing the same
-// value for both teams runs Strategic-vs-Strategic or Baseline-vs-Baseline;
-// choosing different values runs the primary Strategic-vs-Baseline evaluation.
+// Which strategy a team uses in a Team Resource Battle headless run. Names
+// are resolved by TeamStrategyFactory; both entry points share that factory
+// so graphical observation and headless evaluation use identical AI code.
 struct CommandLineOptions {
     std::optional<std::string> configPath;
     std::optional<std::string> mapPath;
@@ -114,19 +111,19 @@ int main(int argc, char** argv) {
 
         std::string json;
         if (world.mode() == astroparty::core::GameMode::TeamResourceBattle) {
-            auto controllers = astroparty::ai::makeTeamControllers(world, options.team0Strategy, options.team1Strategy);
+            auto controllerSet =
+                astroparty::ai::makeTeamControllerSet(world, options.team0Strategy, options.team1Strategy);
             if (options.diagnostics) {
-                auto team0Strategy = astroparty::ai::makeTeamStrategyByName(options.team0Strategy);
-                auto team1Strategy = astroparty::ai::makeTeamStrategyByName(options.team1Strategy);
                 const auto [result, diagnostics] = astroparty::diagnostics::runInstrumentedTeamMatch(
-                    world, controllers, options.maxTicks, team0Strategy, team1Strategy);
+                    world, controllerSet.controllers, options.maxTicks, controllerSet.strategies[0],
+                    controllerSet.strategies[1]);
                 nlohmann::json combined;
                 combined["result"] = nlohmann::json::parse(result.toJsonString());
                 combined["diagnostics"] = nlohmann::json::parse(diagnostics.toJsonString());
                 json = combined.dump(2);
             } else {
                 const astroparty::headless::TeamMatchResult result =
-                    astroparty::headless::runTeamMatch(world, controllers, options.maxTicks);
+                    astroparty::headless::runTeamMatch(world, controllerSet.controllers, options.maxTicks);
                 json = result.toJsonString();
             }
         } else {

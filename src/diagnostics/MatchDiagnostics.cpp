@@ -2,9 +2,13 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
+#include <deque>
 #include <optional>
+#include <set>
 #include <stdexcept>
+#include <tuple>
 #include <unordered_map>
 
 #include <nlohmann/json.hpp>
@@ -53,10 +57,45 @@ bool isTouchingAnyObstacle(Vector2 shipPosition, float shipCollisionRadius,
     return false;
 }
 
+ai::TaskIdentity observedTaskIdentity(const World& world, int shipId, const ai::ShipGoal& goal) {
+    if (goal.task.type != ai::TeamTaskType::Unspecified) {
+        return goal.task;
+    }
+    if (!world.ships()[static_cast<std::size_t>(shipId)].isAlive()) {
+        return {ai::TeamTaskType::Inactive, shipId, -1};
+    }
+    for (const entities::Resource& resource : world.resources()) {
+        if (resource.state() == ResourceState::Carried && resource.carrierShipId() == shipId) {
+            return {ai::TeamTaskType::ReturnHome, resource.id(), shipId};
+        }
+    }
+    if (goal.role == ShipRole::Collector) {
+        for (const entities::Resource& resource : world.resources()) {
+            if (resource.state() == ResourceState::AtSpawn &&
+                core::distanceSquared(goal.targetPosition, resource.spawnPosition()) < 0.01f) {
+                return {ai::TeamTaskType::CollectResource, resource.id(), -1};
+            }
+        }
+    } else if (goal.role == ShipRole::Defender) {
+        return {ai::TeamTaskType::DefendHome, world.teamIdOfShip(shipId), -1};
+    } else if (goal.role == ShipRole::Interceptor && goal.targetShipId) {
+        return {ai::TeamTaskType::InterceptShip, *goal.targetShipId, -1};
+    } else if (goal.role == ShipRole::Escort && goal.targetShipId) {
+        return {ai::TeamTaskType::EscortShip, *goal.targetShipId, -1};
+    }
+    return {ai::TeamTaskType::Unspecified, static_cast<int>(goal.role), -1};
+}
+
+auto taskKey(const ai::TaskIdentity& task) {
+    return std::tuple{static_cast<int>(task.type), task.primaryTargetId, task.secondaryTargetId};
+}
+
 }  // namespace
 
 std::string MatchDiagnostics::toJsonString() const {
     nlohmann::json json;
+    json["schemaVersion"] = 2;
+    json["matchRuntimeNanoseconds"] = matchRuntimeNanoseconds;
     for (int teamId = 0; teamId < 2; ++teamId) {
         nlohmann::json teamJson;
         nlohmann::json shipsJson = nlohmann::json::array();
@@ -64,10 +103,20 @@ std::string MatchDiagnostics::toJsonString() const {
             shipsJson.push_back({{"shotsFired", ship.shotsFired},
                                   {"obstacleCollisionEvents", ship.obstacleCollisionEvents},
                                   {"lowProgressTicks", ship.lowProgressTicks},
-                                  {"roleChanges", ship.roleChanges}});
+                                  {"objectiveLowProgressTicks", ship.objectiveLowProgressTicks},
+                                  {"activeGoalTicks", ship.activeGoalTicks},
+                                  {"roleChanges", ship.roleChanges},
+                                  {"taskChanges", ship.taskChanges}});
         }
         teamJson["ships"] = shipsJson;
         teamJson["deliveryLatenciesTicks"] = teams[static_cast<std::size_t>(teamId)].deliveryLatenciesTicks;
+        teamJson["duplicateResourceTargetAssignments"] =
+            teams[static_cast<std::size_t>(teamId)].duplicateResourceTargetAssignments;
+        teamJson["distinctTasksCovered"] = teams[static_cast<std::size_t>(teamId)].distinctTasksCovered;
+        teamJson["decisionSamples"] = teams[static_cast<std::size_t>(teamId)].decisionSamples;
+        teamJson["candidateTaskSamples"] = teams[static_cast<std::size_t>(teamId)].candidateTaskSamples;
+        teamJson["assignmentsEvaluated"] = teams[static_cast<std::size_t>(teamId)].assignmentsEvaluated;
+        teamJson["decisionTimeNanoseconds"] = teams[static_cast<std::size_t>(teamId)].decisionTimeNanoseconds;
         json["team" + std::to_string(teamId)] = teamJson;
     }
     return json.dump(2);
@@ -86,6 +135,12 @@ std::pair<TeamMatchResult, MatchDiagnostics> runInstrumentedTeamMatch(
     if (controllers.size() != world.ships().size()) {
         throw std::invalid_argument("runInstrumentedTeamMatch: controllers.size() must equal world.ships().size()");
     }
+    if (stuckConfig.windowTicks < 2 || stuckConfig.minNetDisplacement < 0.0f ||
+        stuckConfig.minObjectiveProgress < 0.0f) {
+        throw std::invalid_argument("runInstrumentedTeamMatch: invalid stuck-detection configuration");
+    }
+
+    const auto matchStarted = std::chrono::steady_clock::now();
 
     const std::vector<std::vector<int>> teamShipIds = teamShipIdsByTeam(world);
     const std::array<std::shared_ptr<ai::ITeamStrategy>, 2> strategies{team0Strategy, team1Strategy};
@@ -100,7 +155,12 @@ std::pair<TeamMatchResult, MatchDiagnostics> runInstrumentedTeamMatch(
     std::vector<bool> previousShootHeld(shipCount, false);
     std::vector<bool> previousTouchingObstacle(shipCount, false);
     std::vector<std::optional<ShipRole>> previousRole(shipCount, std::nullopt);
+    std::vector<std::optional<ai::TaskIdentity>> previousTask(shipCount, std::nullopt);
+    std::vector<std::optional<ai::ShipGoal>> currentGoals(shipCount, std::nullopt);
     std::vector<std::vector<Vector2>> positionHistory(shipCount);  // Ring-buffer-like: oldest at front.
+    std::vector<std::deque<float>> objectiveDistanceHistory(shipCount);
+    std::vector<std::optional<ai::TaskIdentity>> objectiveHistoryTask(shipCount, std::nullopt);
+    std::array<std::set<std::tuple<int, int, int>>, 2> distinctTasks;
 
     std::unordered_map<int, int> pickupTickByResourceId;
     std::unordered_map<int, int> pickupTeamByResourceId;
@@ -118,6 +178,7 @@ std::pair<TeamMatchResult, MatchDiagnostics> runInstrumentedTeamMatch(
         if (world.teamMatchState().hasEnded()) {
             break;
         }
+        std::fill(currentGoals.begin(), currentGoals.end(), std::nullopt);
 
         // Observe each team's role assignment for THIS tick's World state,
         // the same state every ai::TeamShipController on that team is
@@ -130,15 +191,45 @@ std::pair<TeamMatchResult, MatchDiagnostics> runInstrumentedTeamMatch(
                 continue;
             }
             const std::vector<int>& ids = teamShipIds[static_cast<std::size_t>(teamId)];
+            const auto decisionStarted = std::chrono::steady_clock::now();
             const std::vector<ai::ShipGoal> goals = strategy->assignGoals(world, teamId, ids);
+            const auto observedDecisionTime = std::chrono::steady_clock::now() - decisionStarted;
+            if (goals.size() != ids.size()) {
+                throw std::logic_error("team strategy returned a goal count that does not match its ship count");
+            }
+            const ai::StrategyDecisionStats decisionStats = strategy->lastDecisionStats();
+            auto& teamDiagnostics = diagnostics.teams[static_cast<std::size_t>(teamId)];
+            ++teamDiagnostics.decisionSamples;
+            teamDiagnostics.candidateTaskSamples += static_cast<std::uint64_t>(decisionStats.candidateTasks);
+            teamDiagnostics.assignmentsEvaluated += decisionStats.assignmentsEvaluated;
+            teamDiagnostics.decisionTimeNanoseconds += static_cast<std::uint64_t>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(observedDecisionTime).count());
             auto& shipDiagnostics = diagnostics.teams[static_cast<std::size_t>(teamId)].ships;
+            std::unordered_map<int, int> collectorsByResource;
             for (std::size_t i = 0; i < ids.size(); ++i) {
                 const int shipId = ids[i];
+                currentGoals[static_cast<std::size_t>(shipId)] = goals[i];
+                const ai::TaskIdentity task = observedTaskIdentity(world, shipId, goals[i]);
                 if (previousRole[static_cast<std::size_t>(shipId)].has_value() &&
                     *previousRole[static_cast<std::size_t>(shipId)] != goals[i].role) {
                     ++shipDiagnostics[i].roleChanges;
                 }
                 previousRole[static_cast<std::size_t>(shipId)] = goals[i].role;
+                if (previousTask[static_cast<std::size_t>(shipId)].has_value() &&
+                    *previousTask[static_cast<std::size_t>(shipId)] != task) {
+                    ++shipDiagnostics[i].taskChanges;
+                }
+                previousTask[static_cast<std::size_t>(shipId)] = task;
+                if (task.type != ai::TeamTaskType::Inactive && task.type != ai::TeamTaskType::Unspecified) {
+                    distinctTasks[static_cast<std::size_t>(teamId)].insert(taskKey(task));
+                }
+                if (task.type == ai::TeamTaskType::CollectResource) {
+                    ++collectorsByResource[task.primaryTargetId];
+                }
+            }
+            for (const auto& [resourceId, count] : collectorsByResource) {
+                (void)resourceId;
+                teamDiagnostics.duplicateResourceTargetAssignments += std::max(0, count - 1);
             }
         }
 
@@ -222,7 +313,43 @@ std::pair<TeamMatchResult, MatchDiagnostics> runInstrumentedTeamMatch(
                     ++shipDiagnostics.lowProgressTicks;
                 }
             }
+
+            auto& objectiveHistory = objectiveDistanceHistory[shipId];
+            if (!world.ships()[shipId].isAlive() || !currentGoals[shipId].has_value()) {
+                objectiveHistory.clear();
+                objectiveHistoryTask[shipId].reset();
+                continue;
+            }
+            const ai::ShipGoal& goal = *currentGoals[shipId];
+            const ai::TaskIdentity task = observedTaskIdentity(world, static_cast<int>(shipId), goal);
+            if (task.type == ai::TeamTaskType::Inactive || task.type == ai::TeamTaskType::Unspecified) {
+                objectiveHistory.clear();
+                objectiveHistoryTask[shipId].reset();
+                continue;
+            }
+            ++shipDiagnostics.activeGoalTicks;
+            if (!objectiveHistoryTask[shipId].has_value() || *objectiveHistoryTask[shipId] != task) {
+                objectiveHistory.clear();
+                objectiveHistoryTask[shipId] = task;
+            }
+            const float distanceToObjective =
+                std::sqrt(core::distanceSquared(world.ships()[shipId].position(), goal.targetPosition));
+            objectiveHistory.push_back(distanceToObjective);
+            if (static_cast<int>(objectiveHistory.size()) >= stuckConfig.windowTicks) {
+                const float progress = objectiveHistory.front() - objectiveHistory.back();
+                if (progress < stuckConfig.minObjectiveProgress) {
+                    ++shipDiagnostics.objectiveLowProgressTicks;
+                }
+                objectiveHistory.pop_front();
+            }
         }
+    }
+
+    diagnostics.matchRuntimeNanoseconds = static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - matchStarted).count());
+    for (int teamId = 0; teamId < 2; ++teamId) {
+        diagnostics.teams[static_cast<std::size_t>(teamId)].distinctTasksCovered =
+            static_cast<int>(distinctTasks[static_cast<std::size_t>(teamId)].size());
     }
 
     TeamMatchResult result;
@@ -238,6 +365,15 @@ std::pair<TeamMatchResult, MatchDiagnostics> runInstrumentedTeamMatch(
         result.outcome = TeamMatchResultOutcome::Draw;
     } else {
         result.outcome = TeamMatchResultOutcome::Timeout;
+    }
+    if (world.teamMatchState().terminationCause() == core::TeamMatchTerminationCause::ScoreLimit) {
+        result.terminationReason = headless::TeamMatchTerminationReason::ScoreLimit;
+    } else if (world.teamMatchState().terminationCause() == core::TeamMatchTerminationCause::TimeLimit) {
+        result.terminationReason = outcome == TeamMatchOutcome::Draw
+                                       ? headless::TeamMatchTerminationReason::TimeLimitDraw
+                                       : headless::TeamMatchTerminationReason::TimeLimitDecision;
+    } else {
+        result.terminationReason = headless::TeamMatchTerminationReason::ExternalRunnerTimeout;
     }
 
     return {result, diagnostics};

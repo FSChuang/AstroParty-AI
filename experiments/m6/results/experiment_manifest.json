@@ -1,0 +1,397 @@
+{
+  "experimentConfig": {
+    "description": "Milestone 6 held-out confirmatory evaluation. Primary comparison: global versus hysteresis. Other pairings and family-specific results are secondary/exploratory; confidence intervals are unadjusted for multiple comparisons.",
+    "families": [
+      "open",
+      "clustered",
+      "chokepoint"
+    ],
+    "generatorConfigsDir": "configs/procgen",
+    "mapsPerFamily": 20,
+    "maxTicks": 3600,
+    "primaryComparison": [
+      "global",
+      "hysteresis"
+    ],
+    "seedStart": 6000,
+    "simulationConfig": "configs/team_resource_battle.json",
+    "strategies": [
+      "baseline",
+      "fixed",
+      "strategic",
+      "hysteresis",
+      "global-no-switch",
+      "global"
+    ]
+  },
+  "experimentConfigSha256": "a0bbb33954a54aa10f985ebc191fd02035b75e656b18c6d9d0b5358c9c8befdf",
+  "generatorConfigSha256": {
+    "chokepoint": "164995f4375421f71226969834b2168c5e6c85a49fcd4cfba7023264c4a07712",
+    "clustered": "b60c6663e492928a47bbd525dbcfca0ac130ed4ffa43b28390d0a60dbb4ce098",
+    "open": "de026ed945a6b0f9384dfcddbd2ba9f4b96c91d98ccf59fe4731d1c2ff226e45"
+  },
+  "maps": [
+    {
+      "family": "open",
+      "filename": "open_0000.json",
+      "seed": 6000,
+      "sha256": "a151714214c9000e3b612b29bcb89ddee33b9cdbf80bd07e270fe3139fdff1bd"
+    },
+    {
+      "family": "open",
+      "filename": "open_0001.json",
+      "seed": 6001,
+      "sha256": "01baa25dd78320e8c7d8b228014ec53d41d40517c6025d4d94fdec6196f4290e"
+    },
+    {
+      "family": "open",
+      "filename": "open_0002.json",
+      "seed": 6002,
+      "sha256": "6bf3ffb400a9ab9a232b5d47e517c09600c9d00b356f8c0ef49a1474bee9e98e"
+    },
+    {
+      "family": "open",
+      "filename": "open_0003.json",
+      "seed": 6003,
+      "sha256": "2ec7c5c09c35f17c9de4a2eac1835e79126f898147330e596dc9c66ce3fc0937"
+    },
+    {
+      "family": "open",
+      "filename": "open_0004.json",
+      "seed": 6004,
+      "sha256": "7441453ed2544379df959f3fb577a67c98a10998028777c4d23c504717d660f4"
+    },
+    {
+      "family": "open",
+      "filename": "open_0005.json",
+      "seed": 6005,
+      "sha256": "fef87f09b3ec62e82efabe6a224efbfcc561be9a46351bce0df60b744fe6100a"
+    },
+    {
+      "family": "open",
+      "filename": "open_0006.json",
+      "seed": 6006,
+      "sha256": "c57efdfd6e5a890dfdb8c532d9fa2b51b3eb5412c6be4b90a00f89b725d1fb60"
+    },
+    {
+      "family": "open",
+      "filename": "open_0007.json",
+      "seed": 6007,
+      "sha256": "c596257dcac763d2fac5d5405d593efbb5ad471af124416df24b405f506643df"
+    },
+    {
+      "family": "open",
+      "filename": "open_0008.json",
+      "seed": 6008,
+      "sha256": "8f1d00e75ea708676e8d12d1c993e4d0b48510afa8f3e387b5f10dae127bc6e7"
+    },
+    {
+      "family": "open",
+      "filename": "open_0009.json",
+      "seed": 6009,
+      "sha256": "a00a8d45b2194942913a08c801072398c4564e4edc4163675616f96e6d13a8e1"
+    },
+    {
+      "family": "open",
+      "filename": "open_0010.json",
+      "seed": 6010,
+      "sha256": "0111afee8583eb2653f9acc570fa1c470756547fb6460a65868e3090bdc16e49"
+    },
+    {
+      "family": "open",
+      "filename": "open_0011.json",
+      "seed": 6011,
+      "sha256": "439b1b237bacc698805a0b3b821c672468e499adbde36e968d85bde2f24d8201"
+    },
+    {
+      "family": "open",
+      "filename": "open_0012.json",
+      "seed": 6012,
+      "sha256": "5e17ed33ea6ed4bddbf3f557bcc34ad9388a934b864b25121ca185cea6cfbbd0"
+    },
+    {
+      "family": "open",
+      "filename": "open_0013.json",
+      "seed": 6013,
+      "sha256": "ef580cd39d2f3eefa5efe7d9df4635eb5c91935514954385821e8daad4c9e446"
+    },
+    {
+      "family": "open",
+      "filename": "open_0014.json",
+      "seed": 6014,
+      "sha256": "580079fb17440522c7a459399ebf76d568eeaf5ef680eb8554372a436f43d7fd"
+    },
+    {
+      "family": "open",
+      "filename": "open_0015.json",
+      "seed": 6015,
+      "sha256": "5601918067475e86873dae8fea664bea5b23c5512cf49339acfa074f9595f9c7"
+    },
+    {
+      "family": "open",
+      "filename": "open_0016.json",
+      "seed": 6016,
+      "sha256": "b690eecbda8228abc23e2ebe27acbc4eeec59fea6841de6663851bf8d949b73e"
+    },
+    {
+      "family": "open",
+      "filename": "open_0017.json",
+      "seed": 6017,
+      "sha256": "13dfca30a7435845650d5bdb86e07bd3451c9256ebbc815bcfd9bf114925f6dc"
+    },
+    {
+      "family": "open",
+      "filename": "open_0018.json",
+      "seed": 6018,
+      "sha256": "8a0d3b70a975a8984c6ce3c74bea20b18ed9b7e8812f6d4d6e10cce0999cea87"
+    },
+    {
+      "family": "open",
+      "filename": "open_0019.json",
+      "seed": 6019,
+      "sha256": "b5ae7fe0b97671de65d9ad63ce21437751e45da122079bd5c1f151b9f0737137"
+    },
+    {
+      "family": "clustered",
+      "filename": "clustered_0000.json",
+      "seed": 6000,
+      "sha256": "5dec2cc12aaea076e286a1c14a74d45e218ab47111395fc88318387232d63b47"
+    },
+    {
+      "family": "clustered",
+      "filename": "clustered_0001.json",
+      "seed": 6001,
+      "sha256": "b2483912ad0dff969b11539c51581a0bf0de42ab1700b3014831730f4560097d"
+    },
+    {
+      "family": "clustered",
+      "filename": "clustered_0002.json",
+      "seed": 6002,
+      "sha256": "921a4706af42319a21a385c4e5a6d7b01b64016ace92a7089fcd2c48d0c195e4"
+    },
+    {
+      "family": "clustered",
+      "filename": "clustered_0003.json",
+      "seed": 6003,
+      "sha256": "6f71591e78111dd20f4f66ce8200e2e2661a8d8d321faab321fea4832b269936"
+    },
+    {
+      "family": "clustered",
+      "filename": "clustered_0004.json",
+      "seed": 6004,
+      "sha256": "63e8fa053fb3f26758bffba9aa80a899aedfc77a96ca9ae4365d87997d6e7c57"
+    },
+    {
+      "family": "clustered",
+      "filename": "clustered_0005.json",
+      "seed": 6005,
+      "sha256": "1b98b26467d0816ccb3caa956da39127f1e07c1b2e8195345287c569f79fb1b0"
+    },
+    {
+      "family": "clustered",
+      "filename": "clustered_0006.json",
+      "seed": 6006,
+      "sha256": "41843204cb67772a312d76427371c40764b78920dd2e2bcbb192e6f241ebcf71"
+    },
+    {
+      "family": "clustered",
+      "filename": "clustered_0007.json",
+      "seed": 6007,
+      "sha256": "74359fdef12b46a569648a735341a564f17c58272b6464b7951548e148eb9d37"
+    },
+    {
+      "family": "clustered",
+      "filename": "clustered_0008.json",
+      "seed": 6008,
+      "sha256": "2c6b6920209f9669fdee6b3793db0304116ee1ba364e72bf834190a715f13419"
+    },
+    {
+      "family": "clustered",
+      "filename": "clustered_0009.json",
+      "seed": 6009,
+      "sha256": "22820e1f7441066910d44220171a09c2d887bc6118374a83171e9b3291cf213a"
+    },
+    {
+      "family": "clustered",
+      "filename": "clustered_0010.json",
+      "seed": 6010,
+      "sha256": "f370ea437c1e1ac77ae97106994feb0a096d780769d6fdbd9a7d15f24d662bbd"
+    },
+    {
+      "family": "clustered",
+      "filename": "clustered_0011.json",
+      "seed": 6011,
+      "sha256": "008c7dd2d7a0e799e3ddebe61e1dc4ad046610c83fb749e1e6772221913199dc"
+    },
+    {
+      "family": "clustered",
+      "filename": "clustered_0012.json",
+      "seed": 6012,
+      "sha256": "4b96520bb649e87b36bb60d5de3bdd04ab42322110a68862315b92be0be8575c"
+    },
+    {
+      "family": "clustered",
+      "filename": "clustered_0013.json",
+      "seed": 6013,
+      "sha256": "b1feeaae8b88a25fd7dc90c8167dbbf61317848b63bca52a0b9de83890c43e2a"
+    },
+    {
+      "family": "clustered",
+      "filename": "clustered_0014.json",
+      "seed": 6014,
+      "sha256": "2628f446d489e98fd564ebaf45f6fda78fc996793f85bf94b474aea88980cced"
+    },
+    {
+      "family": "clustered",
+      "filename": "clustered_0015.json",
+      "seed": 6015,
+      "sha256": "88da61d7a6469f6754683c78bb33c35060409334ce633548a17bbcf4263e749e"
+    },
+    {
+      "family": "clustered",
+      "filename": "clustered_0016.json",
+      "seed": 6016,
+      "sha256": "164b5ca625140345876103c9a4629d403d07232c195cf2d0ae9b5cc247109b41"
+    },
+    {
+      "family": "clustered",
+      "filename": "clustered_0017.json",
+      "seed": 6017,
+      "sha256": "1eba4ab97dd231219c71e16dca0b5fa37277450b54fe5d549e92325f2adb01ae"
+    },
+    {
+      "family": "clustered",
+      "filename": "clustered_0018.json",
+      "seed": 6018,
+      "sha256": "6275bb2efa020cbe28741ca22ae01e6f13dcfd2a1d2403ed952412b94445a8b1"
+    },
+    {
+      "family": "clustered",
+      "filename": "clustered_0019.json",
+      "seed": 6019,
+      "sha256": "1473c067f0c1fcf97df5f8fbb3c7c8102f903c7e277e2aec15148b147921c1b9"
+    },
+    {
+      "family": "chokepoint",
+      "filename": "chokepoint_0000.json",
+      "seed": 6000,
+      "sha256": "34af105d0568070dfb9c5133f9177d7f8bfeb02db764736ee591fc7ae1281d9b"
+    },
+    {
+      "family": "chokepoint",
+      "filename": "chokepoint_0001.json",
+      "seed": 6001,
+      "sha256": "a52e7c24c17af8bc3aab72c38ed122eb09cf61ddd017d5b6fd867acb82d1eb6a"
+    },
+    {
+      "family": "chokepoint",
+      "filename": "chokepoint_0002.json",
+      "seed": 6002,
+      "sha256": "01c1abfac8e721c310ea62723d7d38a9d60105510e65b50a68456a359944ae90"
+    },
+    {
+      "family": "chokepoint",
+      "filename": "chokepoint_0003.json",
+      "seed": 6003,
+      "sha256": "299c063d06839561083a205821ce1b91940db411088f2beae0bd41e2a2d3ae76"
+    },
+    {
+      "family": "chokepoint",
+      "filename": "chokepoint_0004.json",
+      "seed": 6004,
+      "sha256": "37156d29556069cb7acf4883cdcac45d1af565f8994d792ccc901c4883fa96e9"
+    },
+    {
+      "family": "chokepoint",
+      "filename": "chokepoint_0005.json",
+      "seed": 6005,
+      "sha256": "4f16c0b3476aba9ce58db0ed1ccabadaa802e4c95c2d6cf591efcd1884364099"
+    },
+    {
+      "family": "chokepoint",
+      "filename": "chokepoint_0006.json",
+      "seed": 6006,
+      "sha256": "18157fa75aa8d7ba076bc92664c54d2a3391427df14e28ad93a6a2e3e9d0f35d"
+    },
+    {
+      "family": "chokepoint",
+      "filename": "chokepoint_0007.json",
+      "seed": 6007,
+      "sha256": "8441a9fd28e2858ae75869370dc266c02cab767f24ad642dbfa8cf9a74160b08"
+    },
+    {
+      "family": "chokepoint",
+      "filename": "chokepoint_0008.json",
+      "seed": 6008,
+      "sha256": "4f78bcc789ef6b0983117e17832785308961f48aa0e42f4062aa852d6171e5af"
+    },
+    {
+      "family": "chokepoint",
+      "filename": "chokepoint_0009.json",
+      "seed": 6009,
+      "sha256": "2773d451b3190dfcbffefdf64144438e535ec31b39dd127a8e5069790ce87ccd"
+    },
+    {
+      "family": "chokepoint",
+      "filename": "chokepoint_0010.json",
+      "seed": 6010,
+      "sha256": "ebc27b288b9dd2c3cf4cded1f11e27c149e3c38918039e0ede6eb4e545c67a18"
+    },
+    {
+      "family": "chokepoint",
+      "filename": "chokepoint_0011.json",
+      "seed": 6011,
+      "sha256": "503c60c71a94fbd9b8a155cf9921af14363f973719c47f053a1b5ba9014ebbd6"
+    },
+    {
+      "family": "chokepoint",
+      "filename": "chokepoint_0012.json",
+      "seed": 6012,
+      "sha256": "43dbd9874c830f9aceb86b5d5b51297cf3dbe0e9fffef339025eecd509553b81"
+    },
+    {
+      "family": "chokepoint",
+      "filename": "chokepoint_0013.json",
+      "seed": 6013,
+      "sha256": "a90bbb7418122b7513c6372328a843f283a03d4cd44f3f4600c8a1966198ce05"
+    },
+    {
+      "family": "chokepoint",
+      "filename": "chokepoint_0014.json",
+      "seed": 6014,
+      "sha256": "18ad23551a691cd4016cb80408c878da40802effb38453e7085503fe394402d2"
+    },
+    {
+      "family": "chokepoint",
+      "filename": "chokepoint_0015.json",
+      "seed": 6015,
+      "sha256": "24f554afe28144cc8a850386b90475b3e97cc3c766f232a0850eafb77f25e2cf"
+    },
+    {
+      "family": "chokepoint",
+      "filename": "chokepoint_0016.json",
+      "seed": 6016,
+      "sha256": "860e21946bb78a725936101d7930daa5982660075d67cb5cf143fe18d7d2f1d3"
+    },
+    {
+      "family": "chokepoint",
+      "filename": "chokepoint_0017.json",
+      "seed": 6017,
+      "sha256": "02026ed55bfadad8c296df3eaf489382e9252c0bee898c14b1735ba2fb6c4e63"
+    },
+    {
+      "family": "chokepoint",
+      "filename": "chokepoint_0018.json",
+      "seed": 6018,
+      "sha256": "28e4bc68f751eded22b897975ee4a9f50d009c03b58305cec6ecf513f97e87f1"
+    },
+    {
+      "family": "chokepoint",
+      "filename": "chokepoint_0019.json",
+      "seed": 6019,
+      "sha256": "2698c9eac669c8f98e322e61a1a5de940f0839b55d9db8bf0367c83ce9212449"
+    }
+  ],
+  "schemaVersion": 1,
+  "simulationConfigSha256": "e1cc04d95591a17c8e317ca86117c59405f2b46d834b2d6f0778c6a0961285eb"
+}

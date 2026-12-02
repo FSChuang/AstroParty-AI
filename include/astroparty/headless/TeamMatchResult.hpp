@@ -14,9 +14,11 @@ namespace astroparty::headless {
 // config().maxMatchTicks is reached -- the two timeouts normally coincide
 // when the headless run's maxTicks matches the config, but need not).
 enum class TeamMatchResultOutcome { TeamWon, Draw, Timeout };
+enum class TeamMatchTerminationReason { ScoreLimit, TimeLimitDecision, TimeLimitDraw, ExternalRunnerTimeout };
 
 struct TeamMatchResult {
     TeamMatchResultOutcome outcome = TeamMatchResultOutcome::Timeout;
+    TeamMatchTerminationReason terminationReason = TeamMatchTerminationReason::ExternalRunnerTimeout;
     std::optional<int> winningTeamId;
     int ticksElapsed = 0;
 
@@ -24,10 +26,13 @@ struct TeamMatchResult {
     std::array<int, 2> teamScores{};
     // Cumulative resource pickups per team, whether or not later delivered.
     std::array<int, 2> resourcesCollected{};
-    // Cumulative ship eliminations per team.
+    // Cumulative eliminations suffered by each team. The historical field
+    // name is retained for JSON/CSV compatibility; it is not shooter kill
+    // attribution and must not be interpreted as combat success.
     std::array<int, 2> shipsDestroyed{};
 
-    // Serializes this result as a JSON object, e.g.:
+    // Schema version 2 adds terminationReason while preserving every v1
+    // field and its meaning. Serializes this result as a JSON object, e.g.:
     //   {
     //     "outcome": "TeamWon", "winningTeamId": 0, "ticksElapsed": 500,
     //     "teamScores": [3, 1], "resourcesCollected": [4, 2], "shipsDestroyed": [1, 3]

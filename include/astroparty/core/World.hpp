@@ -85,8 +85,9 @@ public:
     // collection without necessarily having been delivered yet.
     [[nodiscard]] const std::array<int, 2>& resourcesCollected() const noexcept { return resourcesCollected_; }
 
-    // Cumulative ship eliminations per team so far this match (a ship that
-    // respawns and dies again counts twice).
+    // Cumulative eliminations suffered per team so far this match (a ship
+    // that respawns and dies again counts twice). The historical accessor
+    // name is retained for compatibility; this is not kill attribution.
     [[nodiscard]] const std::array<int, 2>& shipsDestroyed() const noexcept { return shipsDestroyed_; }
 
     [[nodiscard]] int elapsedTicks() const noexcept { return elapsedTicks_; }

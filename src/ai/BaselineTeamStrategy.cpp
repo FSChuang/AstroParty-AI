@@ -45,6 +45,9 @@ std::vector<ShipGoal> BaselineTeamStrategy::assignGoals(const core::World& world
             if (nearbyEnemyId &&
                 core::distanceSquared(homePosition, world.ships()[static_cast<std::size_t>(*nearbyEnemyId)].position()) <=
                     kDefenseEngagementRadius * kDefenseEngagementRadius) {
+                if (defenderShoots_) {
+                    goal.role = ShipRole::Interceptor;
+                }
                 goal.targetShipId = nearbyEnemyId;
                 goal.targetPosition = world.ships()[static_cast<std::size_t>(*nearbyEnemyId)].position();
             } else {

@@ -29,17 +29,20 @@ void TeamMatchState::evaluate(std::array<int, 2> teamScores, int winningScore, i
     const bool team1Reached = teamScores[1] >= winningScore;
     if (team0Reached || team1Reached) {
         resolveByScore(teamScores, outcome_, winningTeamId_);
+        terminationCause_ = TeamMatchTerminationCause::ScoreLimit;
         return;
     }
 
     if (maxMatchTicks > 0 && elapsedTicks >= maxMatchTicks) {
         resolveByScore(teamScores, outcome_, winningTeamId_);
+        terminationCause_ = TeamMatchTerminationCause::TimeLimit;
     }
 }
 
 void TeamMatchState::reset() noexcept {
     outcome_ = TeamMatchOutcome::Undecided;
     winningTeamId_.reset();
+    terminationCause_ = TeamMatchTerminationCause::None;
 }
 
 }  // namespace astroparty::core

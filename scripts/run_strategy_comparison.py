@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Milestone 5 strategy comparison: how do different role-assignment
+"""Reproducible strategy comparison across generated map families.
 algorithms perform across different map geometries?
 
 This script is an orchestration + analysis harness around the actual C++
@@ -30,6 +30,7 @@ Reproduction:
 """
 import argparse
 import csv
+import hashlib
 import json
 import os
 import random
@@ -51,6 +52,14 @@ def load_experiment_config(path):
         return json.load(f)
 
 
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as source:
+        for chunk in iter(lambda: source.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def generate_maps(mapgen_executable, generator_configs_dir, maps_dir, families, maps_per_family, seed_start):
     """Returns {family: [ {seed, filename, mapPath, <geometry metrics>...} ]}."""
     maps_by_family = {}
@@ -68,6 +77,7 @@ def generate_maps(mapgen_executable, generator_configs_dir, maps_dir, families, 
             for row in csv.DictReader(manifest_file):
                 row["family"] = family
                 row["mapPath"] = os.path.join(output_dir, row["filename"])
+                row["mapSha256"] = sha256_file(row["mapPath"])
                 rows.append(row)
         maps_by_family[family] = rows
         print(f"Generated {len(rows)} '{family}' maps (seeds {seed_start}..{seed_start + maps_per_family - 1})",
@@ -82,7 +92,23 @@ def run_match(headless_executable, simulation_config_path, map_path, team0_strat
         "--team1-strategy", team1_strategy, "--diagnostics",
     ]
     completed = subprocess.run(command, capture_output=True, text=True, check=True)
-    return json.loads(completed.stdout)
+    payload = json.loads(completed.stdout)
+    validate_payload(payload)
+    return payload
+
+
+def validate_payload(payload):
+    if not isinstance(payload, dict) or "result" not in payload or "diagnostics" not in payload:
+        raise ValueError("headless payload must contain result and diagnostics objects")
+    result = payload["result"]
+    for field in ("outcome", "ticksElapsed", "teamScores", "resourcesCollected", "shipsDestroyed"):
+        if field not in result:
+            raise ValueError(f"headless result is missing required field {field!r}")
+    if result.get("schemaVersion", 1) >= 2 and "terminationReason" not in result:
+        raise ValueError("result schema v2 requires terminationReason")
+    for team in ("team0", "team1"):
+        if team not in payload["diagnostics"] or "ships" not in payload["diagnostics"][team]:
+            raise ValueError(f"diagnostics is missing {team}.ships")
 
 
 def summarize_team_diagnostics(team_diagnostics):
@@ -92,7 +118,16 @@ def summarize_team_diagnostics(team_diagnostics):
         "shotsFired": sum(s["shotsFired"] for s in ships),
         "obstacleCollisionEvents": sum(s["obstacleCollisionEvents"] for s in ships),
         "lowProgressTicks": sum(s["lowProgressTicks"] for s in ships),
+        "objectiveLowProgressTicks": sum(s.get("objectiveLowProgressTicks", 0) for s in ships),
+        "activeGoalTicks": sum(s.get("activeGoalTicks", 0) for s in ships),
         "roleChanges": sum(s["roleChanges"] for s in ships),
+        "taskChanges": sum(s.get("taskChanges", 0) for s in ships),
+        "duplicateResourceTargetAssignments": team_diagnostics.get("duplicateResourceTargetAssignments", 0),
+        "distinctTasksCovered": team_diagnostics.get("distinctTasksCovered", 0),
+        "decisionSamples": team_diagnostics.get("decisionSamples", 0),
+        "candidateTaskSamples": team_diagnostics.get("candidateTaskSamples", 0),
+        "assignmentsEvaluated": team_diagnostics.get("assignmentsEvaluated", 0),
+        "decisionTimeNanoseconds": team_diagnostics.get("decisionTimeNanoseconds", 0),
         "deliveries": len(latencies),
         "avgDeliveryLatencyTicks": (sum(latencies) / len(latencies)) if latencies else "",
     }
@@ -104,6 +139,7 @@ def flatten_match_row(map_row, team0_strategy, team1_strategy, payload):
     row = {
         "family": map_row["family"],
         "mapFile": os.path.basename(map_row["mapPath"]),
+        "mapSha256": map_row["mapSha256"],
         "seed": map_row["seed"],
         "obstacleCoverageRatio": map_row["obstacleCoverageRatio"],
         "obstacleClusterCount": map_row["obstacleClusterCount"],
@@ -111,6 +147,10 @@ def flatten_match_row(map_row, team0_strategy, team1_strategy, payload):
         "team0Strategy": team0_strategy,
         "team1Strategy": team1_strategy,
         "outcome": result["outcome"],
+        "resultSchemaVersion": result.get("schemaVersion", 1),
+        "diagnosticsSchemaVersion": diagnostics.get("schemaVersion", 1),
+        "terminationReason": result.get("terminationReason", "LegacyUnknown"),
+        "matchRuntimeNanoseconds": diagnostics.get("matchRuntimeNanoseconds", 0),
         "winningTeamId": result.get("winningTeamId"),
         "ticksElapsed": result["ticksElapsed"],
         "team0Score": result["teamScores"][0],
@@ -140,6 +180,15 @@ def run_all_matches(headless_executable, simulation_config_path, maps_by_family,
     return rows
 
 
+def validate_match_matrix(rows, maps_by_family, strategies):
+    expected = sum(len(maps) for maps in maps_by_family.values()) * len(list(combinations(strategies, 2))) * 2
+    if len(rows) != expected:
+        raise ValueError(f"incomplete experiment: expected {expected} matches, received {len(rows)}")
+    keys = [(r["family"], r["mapFile"], r["team0Strategy"], r["team1Strategy"]) for r in rows]
+    if len(keys) != len(set(keys)):
+        raise ValueError("duplicate match rows detected")
+
+
 def write_matches_csv(path, rows):
     if not rows:
         return
@@ -150,11 +199,30 @@ def write_matches_csv(path, rows):
         writer.writerows(rows)
 
 
+def write_experiment_manifest(path, experiment_config_path, experiment_config, maps_by_family):
+    manifest = {
+        "schemaVersion": 1,
+        "experimentConfig": experiment_config,
+        "experimentConfigSha256": sha256_file(experiment_config_path),
+        "simulationConfigSha256": sha256_file(experiment_config["simulationConfig"]),
+        "generatorConfigSha256": {
+            family: sha256_file(os.path.join(experiment_config["generatorConfigsDir"], f"{family}.json"))
+            for family in experiment_config["families"]
+        },
+        "maps": [
+            {"family": family, "seed": int(row["seed"]), "filename": row["filename"],
+             "sha256": row["mapSha256"]}
+            for family, maps in maps_by_family.items() for row in maps
+        ],
+    }
+    with open(path, "w") as output:
+        json.dump(manifest, output, indent=2, sort_keys=True)
+        output.write("\n")
+
+
 def strategy_outcome_for_row(row, strategy):
-    """Returns (is_win, score, resources_collected, ships_destroyed, deliveries,
-    avg_delivery_latency, low_progress_ticks, role_changes, shots_fired) for
-    whichever side `strategy` played in this match row, or None if `strategy`
-    did not play in it."""
+    """Returns normalized metrics for whichever side `strategy` played, or
+    None when the strategy did not participate in this row."""
     if row["team0Strategy"] == strategy:
         side = "team0"
     elif row["team1Strategy"] == strategy:
@@ -162,32 +230,54 @@ def strategy_outcome_for_row(row, strategy):
     else:
         return None
     winning_team_id = row["winningTeamId"]
-    is_win = winning_team_id is not None and int(winning_team_id) == (0 if side == "team0" else 1)
+    is_win = winning_team_id not in (None, "") and int(winning_team_id) == (0 if side == "team0" else 1)
     return {
         "win": is_win,
         "score": int(row[f"{side}Score"]),
         "resourcesCollected": int(row[f"{side}ResourcesCollected"]),
-        "shipsDestroyed": int(row[f"{side}ShipsDestroyed"]),
+        "deathsSuffered": int(row[f"{side}ShipsDestroyed"]),
         "deliveries": int(row[f"{side}_deliveries"]),
         "avgDeliveryLatencyTicks": float(row[f"{side}_avgDeliveryLatencyTicks"])
         if row[f"{side}_avgDeliveryLatencyTicks"] != "" else None,
         "lowProgressTicks": int(row[f"{side}_lowProgressTicks"]),
+        "objectiveLowProgressTicks": int(row.get(f"{side}_objectiveLowProgressTicks", 0)),
+        "activeGoalTicks": int(row.get(f"{side}_activeGoalTicks", 0)),
         "roleChanges": int(row[f"{side}_roleChanges"]),
+        "taskChanges": int(row.get(f"{side}_taskChanges", 0)),
+        "duplicateResourceTargetAssignments": int(row.get(f"{side}_duplicateResourceTargetAssignments", 0)),
+        "distinctTasksCovered": int(row.get(f"{side}_distinctTasksCovered", 0)),
+        "obstacleCollisionEvents": int(row[f"{side}_obstacleCollisionEvents"]),
+        "decisionTimeNanoseconds": int(row.get(f"{side}_decisionTimeNanoseconds", 0)),
+        "decisionSamples": int(row.get(f"{side}_decisionSamples", 0)),
+        "assignmentsEvaluated": int(row.get(f"{side}_assignmentsEvaluated", 0)),
+        "candidateTaskSamples": int(row.get(f"{side}_candidateTaskSamples", 0)),
+        "matchRuntimeNanoseconds": int(row.get("matchRuntimeNanoseconds", 0)),
+        "scoreDifferential": int(row[f"{side}Score"]) - int(row[f"team{1 if side == 'team0' else 0}Score"]),
         "shotsFired": int(row[f"{side}_shotsFired"]),
         "timeout": row["outcome"] == "Timeout",
+        "externalTimeout": row.get("terminationReason") == "ExternalRunnerTimeout",
+        "timeLimitDecision": row.get("terminationReason") == "TimeLimitDecision",
+        "timeLimitDraw": row.get("terminationReason") == "TimeLimitDraw",
+        "scoreLimit": row.get("terminationReason") == "ScoreLimit",
+        "draw": row["outcome"] == "Draw",
     }
 
 
 def write_strategy_family_summary(path, rows, strategies, families):
     with open(path, "w", newline="") as f:
-        fieldnames = ["strategy", "family", "matches", "winRate", "avgScore", "avgResourcesCollected",
-                      "avgDeliveries", "avgDeliveryLatencyTicks", "timeoutRate", "avgLowProgressTicks",
-                      "avgRoleChanges", "avgShotsFired"]
+        fieldnames = ["strategy", "family", "matches", "winRate", "drawRate", "avgScore", "avgScoreDifferential",
+                      "avgResourcesCollected", "avgDeliveries", "avgDeliveryLatencyTicks", "timeoutRate",
+                      "externalTimeoutRate", "timeLimitDecisionRate", "timeLimitDrawRate", "scoreLimitCompletionRate",
+                      "avgLowProgressTicks", "objectiveLowProgressRate", "avgRoleChanges", "avgTaskChanges",
+                      "avgDuplicateResourceTargets", "avgDistinctTasksCovered", "avgObstacleCollisionEvents",
+                      "avgDecisionTimeMicroseconds", "avgCandidateTasks", "avgAssignmentsEvaluated",
+                      "avgMatchRuntimeMilliseconds", "avgShotsFired"]
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
         for strategy in strategies:
-            for family in families:
-                outcomes = [strategy_outcome_for_row(row, strategy) for row in rows if row["family"] == family]
+            for family in list(families) + ["overall"]:
+                outcomes = [strategy_outcome_for_row(row, strategy) for row in rows
+                            if family == "overall" or row["family"] == family]
                 outcomes = [o for o in outcomes if o is not None]
                 if not outcomes:
                     continue
@@ -197,13 +287,35 @@ def write_strategy_family_summary(path, rows, strategies, families):
                     "family": family,
                     "matches": len(outcomes),
                     "winRate": statistics.fmean(o["win"] for o in outcomes),
+                    "drawRate": statistics.fmean(o["draw"] for o in outcomes),
                     "avgScore": statistics.fmean(o["score"] for o in outcomes),
+                    "avgScoreDifferential": statistics.fmean(o["scoreDifferential"] for o in outcomes),
                     "avgResourcesCollected": statistics.fmean(o["resourcesCollected"] for o in outcomes),
                     "avgDeliveries": statistics.fmean(o["deliveries"] for o in outcomes),
                     "avgDeliveryLatencyTicks": statistics.fmean(latencies) if latencies else "",
                     "timeoutRate": statistics.fmean(o["timeout"] for o in outcomes),
+                    "externalTimeoutRate": statistics.fmean(o["externalTimeout"] for o in outcomes),
+                    "timeLimitDecisionRate": statistics.fmean(o["timeLimitDecision"] for o in outcomes),
+                    "timeLimitDrawRate": statistics.fmean(o["timeLimitDraw"] for o in outcomes),
+                    "scoreLimitCompletionRate": statistics.fmean(o["scoreLimit"] for o in outcomes),
                     "avgLowProgressTicks": statistics.fmean(o["lowProgressTicks"] for o in outcomes),
+                    "objectiveLowProgressRate": (
+                        sum(o["objectiveLowProgressTicks"] for o in outcomes) /
+                        max(1, sum(o["activeGoalTicks"] for o in outcomes))),
                     "avgRoleChanges": statistics.fmean(o["roleChanges"] for o in outcomes),
+                    "avgTaskChanges": statistics.fmean(o["taskChanges"] for o in outcomes),
+                    "avgDuplicateResourceTargets": statistics.fmean(
+                        o["duplicateResourceTargetAssignments"] for o in outcomes),
+                    "avgDistinctTasksCovered": statistics.fmean(o["distinctTasksCovered"] for o in outcomes),
+                    "avgObstacleCollisionEvents": statistics.fmean(o["obstacleCollisionEvents"] for o in outcomes),
+                    "avgDecisionTimeMicroseconds": statistics.fmean(
+                        o["decisionTimeNanoseconds"] / max(1, o["decisionSamples"]) / 1000.0 for o in outcomes),
+                    "avgCandidateTasks": statistics.fmean(
+                        o["candidateTaskSamples"] / max(1, o["decisionSamples"]) for o in outcomes),
+                    "avgAssignmentsEvaluated": statistics.fmean(
+                        o["assignmentsEvaluated"] / max(1, o["decisionSamples"]) for o in outcomes),
+                    "avgMatchRuntimeMilliseconds": statistics.fmean(
+                        o["matchRuntimeNanoseconds"] / 1_000_000.0 for o in outcomes),
                     "avgShotsFired": statistics.fmean(o["shotsFired"] for o in outcomes),
                 })
 
@@ -233,22 +345,24 @@ def write_pairwise_comparison(path, rows, strategies, families):
     per-map observation: strategyA's win rate across both its sides on that
     map minus strategyB's. Bootstraps a 95% CI over maps."""
     with open(path, "w", newline="") as f:
-        fieldnames = ["strategyA", "strategyB", "family", "maps", "meanWinRateDiffAminusB", "ci95Low", "ci95High"]
+        fieldnames = ["strategyA", "strategyB", "family", "maps", "meanWinRateDiffAminusB", "ci95Low", "ci95High",
+                      "meanScoreDiffAminusB", "scoreDiffCi95Low", "scoreDiffCi95High"]
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
 
         for strategy_a, strategy_b in combinations(strategies, 2):
-            for family in families:
+            for family in list(families) + ["overall"]:
                 by_map = {}
                 for row in rows:
-                    if row["family"] != family:
+                    if family != "overall" and row["family"] != family:
                         continue
                     pair = {row["team0Strategy"], row["team1Strategy"]}
                     if pair != {strategy_a, strategy_b}:
                         continue
-                    by_map.setdefault(row["mapFile"], []).append(row)
+                    by_map.setdefault((row["family"], row["mapFile"]), []).append(row)
 
                 paired_diffs = []
+                paired_score_diffs = []
                 for map_file, match_rows in by_map.items():
                     a_outcomes = [strategy_outcome_for_row(r, strategy_a) for r in match_rows]
                     b_outcomes = [strategy_outcome_for_row(r, strategy_b) for r in match_rows]
@@ -259,12 +373,17 @@ def write_pairwise_comparison(path, rows, strategies, families):
                     a_win_rate = statistics.fmean(o["win"] for o in a_outcomes)
                     b_win_rate = statistics.fmean(o["win"] for o in b_outcomes)
                     paired_diffs.append(a_win_rate - b_win_rate)
+                    paired_score_diffs.append(statistics.fmean(o["scoreDifferential"] for o in a_outcomes) -
+                                              statistics.fmean(o["scoreDifferential"] for o in b_outcomes))
 
                 mean_diff, ci_low, ci_high = bootstrap_mean_difference_ci(paired_diffs)
+                score_mean, score_low, score_high = bootstrap_mean_difference_ci(paired_score_diffs)
                 writer.writerow({
                     "strategyA": strategy_a, "strategyB": strategy_b, "family": family,
                     "maps": len(paired_diffs), "meanWinRateDiffAminusB": mean_diff,
                     "ci95Low": ci_low, "ci95High": ci_high,
+                    "meanScoreDiffAminusB": score_mean,
+                    "scoreDiffCi95Low": score_low, "scoreDiffCi95High": score_high,
                 })
 
 
@@ -275,12 +394,12 @@ def plot_win_rate_by_family(summary_path, analysis_dir, strategies, families):
             data[row["strategy"]].append((row["family"], float(row["winRate"])))
 
     fig, ax = plt.subplots(figsize=(8, 4.5))
-    width = 0.25
+    width = 0.8 / max(1, len(strategies))
     x = range(len(families))
     for i, strategy in enumerate(strategies):
         rates = [next((rate for fam, rate in data[strategy] if fam == family), 0.0) for family in families]
         ax.bar([pos + i * width for pos in x], rates, width, label=strategy)
-    ax.set_xticks([pos + width for pos in x])
+    ax.set_xticks([pos + width * (len(strategies) - 1) / 2 for pos in x])
     ax.set_xticklabels(families)
     ax.set_ylabel("win rate")
     ax.set_title("Win rate by strategy and map family")
@@ -316,13 +435,13 @@ def plot_low_progress_by_strategy(matches, analysis_dir, strategies):
         for row in matches:
             outcome = strategy_outcome_for_row(row, strategy)
             if outcome and int(row["ticksElapsed"]) > 0:
-                fractions.append(outcome["lowProgressTicks"] / (3 * int(row["ticksElapsed"])))
+                fractions.append(outcome["objectiveLowProgressTicks"] / max(1, outcome["activeGoalTicks"]))
         data.append(fractions)
 
     fig, ax = plt.subplots(figsize=(7, 4))
     ax.boxplot(data, tick_labels=strategies)
-    ax.set_ylabel("fraction of ship-ticks flagged low-progress")
-    ax.set_title("Low-progress rate by strategy")
+    ax.set_ylabel("fraction of active goal-ticks with low objective progress")
+    ax.set_title("Objective-progress diagnostic by strategy")
     fig.tight_layout()
     fig.savefig(os.path.join(analysis_dir, "low_progress_by_strategy.png"), dpi=150)
     plt.close(fig)
@@ -400,10 +519,15 @@ def main():
 
     matches = run_all_matches(args.headless_executable, simulation_config_path, maps_by_family, strategies,
                                max_ticks)
+    validate_match_matrix(matches, maps_by_family, strategies)
     print(f"Total matches: {len(matches)}", file=sys.stderr)
 
     matches_csv_path = os.path.join(args.results_dir, "matches.csv")
     write_matches_csv(matches_csv_path, matches)
+    effective_config = dict(experiment_config)
+    effective_config["mapsPerFamily"] = maps_per_family
+    write_experiment_manifest(os.path.join(args.results_dir, "experiment_manifest.json"),
+                              args.experiment_config, effective_config, maps_by_family)
 
     summary_path = os.path.join(args.analysis_dir, "summary.csv")
     write_strategy_family_summary(summary_path, matches, strategies, families)
