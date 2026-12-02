@@ -230,7 +230,7 @@ def strategy_outcome_for_row(row, strategy):
     else:
         return None
     winning_team_id = row["winningTeamId"]
-    is_win = winning_team_id is not None and int(winning_team_id) == (0 if side == "team0" else 1)
+    is_win = winning_team_id not in (None, "") and int(winning_team_id) == (0 if side == "team0" else 1)
     return {
         "win": is_win,
         "score": int(row[f"{side}Score"]),
@@ -275,8 +275,9 @@ def write_strategy_family_summary(path, rows, strategies, families):
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
         for strategy in strategies:
-            for family in families:
-                outcomes = [strategy_outcome_for_row(row, strategy) for row in rows if row["family"] == family]
+            for family in list(families) + ["overall"]:
+                outcomes = [strategy_outcome_for_row(row, strategy) for row in rows
+                            if family == "overall" or row["family"] == family]
                 outcomes = [o for o in outcomes if o is not None]
                 if not outcomes:
                     continue
@@ -523,8 +524,10 @@ def main():
 
     matches_csv_path = os.path.join(args.results_dir, "matches.csv")
     write_matches_csv(matches_csv_path, matches)
+    effective_config = dict(experiment_config)
+    effective_config["mapsPerFamily"] = maps_per_family
     write_experiment_manifest(os.path.join(args.results_dir, "experiment_manifest.json"),
-                              args.experiment_config, experiment_config, maps_by_family)
+                              args.experiment_config, effective_config, maps_by_family)
 
     summary_path = os.path.join(args.analysis_dir, "summary.csv")
     write_strategy_family_summary(summary_path, matches, strategies, families)
