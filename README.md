@@ -265,14 +265,18 @@ python3 scripts/run_strategy_comparison.py \
   --mapgen-executable build/AstroPartyAI-mapgen \
   --headless-executable build/AstroPartyAI-headless \
   --maps-dir /tmp/astroparty_m6_maps \
-  --results-dir experiments/m6/results \
-  --analysis-dir experiments/m6/analysis
+  --results-dir /tmp/astroparty_m6_repro/results \
+  --analysis-dir /tmp/astroparty_m6_repro/analysis
 ```
 
 The result manifest records every held-out seed, map SHA-256, generator
 configuration hash, and simulation configuration hash. The predeclared
 primary comparison is `global` versus `hysteresis`; other pairings and
 family-specific intervals are secondary/exploratory.
+
+The `/tmp` destinations deliberately preserve the committed M6 evidence.
+See [`docs/REPRODUCTION.md`](docs/REPRODUCTION.md) for the clean-checkout
+build, verification, comparison, and expected-result procedure.
 
 The completed 1,800-match held-out study found a +0.367 map-paired win-rate
 difference for `global` over `hysteresis` (95% bootstrap CI
