@@ -29,12 +29,9 @@
 
 namespace {
 
-// Which strategy a team uses in a Team Resource Battle headless run.
-// "strategic" is this project's real strategic AI (UtilityTeamStrategy);
-// "baseline" is the simpler fixed-role opponent (BaselineTeamStrategy) --
-// see docs/ARCHITECTURE.md's "Baseline opponent" section. Choosing the same
-// value for both teams runs Strategic-vs-Strategic or Baseline-vs-Baseline;
-// choosing different values runs the primary Strategic-vs-Baseline evaluation.
+// Which strategy a team uses in a Team Resource Battle headless run. Names
+// are resolved by TeamStrategyFactory; both entry points share that factory
+// so graphical observation and headless evaluation use identical AI code.
 struct CommandLineOptions {
     std::optional<std::string> configPath;
     std::optional<std::string> mapPath;

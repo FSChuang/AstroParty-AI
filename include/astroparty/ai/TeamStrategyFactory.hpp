@@ -8,12 +8,12 @@
 namespace astroparty::ai {
 
 // Builds a team strategy by name. Shared by the headless and graphical
-// entry points (and the Milestone 5 experiment pipeline) so every caller
+// entry points and experiment pipeline so every caller
 // selects strategies the exact same way. Throws std::invalid_argument for
 // any other name.
 //
-//   "strategic"  -- UtilityTeamStrategy: this project's original dynamic,
-//                   recomputed-every-tick utility-based assignment (see
+//   "strategic"  -- UtilityTeamStrategy: the original dynamic,
+//                   recomputed-every-tick priority-rule/greedy assignment (see
 //                   docs/ARCHITECTURE.md's "Team-level strategic AI"
 //                   section). Unchanged since Milestone 3.
 //   "baseline"   -- BaselineTeamStrategy: the simpler fixed-role-by-index
@@ -32,6 +32,10 @@ namespace astroparty::ai {
 //                   commitment (a minimum hold duration plus a wider exit
 //                   threshold) to resist threshold oscillation -- see
 //                   docs/AI_EVALUATION.md.
+//   "global"     -- GlobalAssignmentTeamStrategy: exact capacitated
+//                   assignment under an explicit utility model and concrete
+//                   task switching cost.
+//   "global-no-switch" -- the otherwise identical zero-switch-cost ablation.
 [[nodiscard]] std::shared_ptr<ITeamStrategy> makeTeamStrategyByName(const std::string& name);
 
 }  // namespace astroparty::ai

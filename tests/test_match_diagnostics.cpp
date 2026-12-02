@@ -220,6 +220,28 @@ TEST_SUITE("AI diagnostics: scenario 5 (multiple ships competing for resources)"
 // diagnostics::runInstrumentedTeamMatch / MatchDiagnostics module itself.
 // --------------------------------------------------------------------------
 TEST_SUITE("diagnostics::runInstrumentedTeamMatch") {
+    TEST_CASE("objective progress excludes ticks while a ship is dead and awaiting respawn") {
+        SimulationConfig config;
+        config.mode = GameMode::TeamResourceBattle;
+        config.winningScore = 100;
+        config.maxMatchTicks = 0;
+        config.respawnDelayTicks = 200;
+        MapDefinition map = buildDiagnosticsTeamMap();
+        map.shipSpawns[2] = ShipSpawnPoint{Vector2{100.0f, 400.0f}, 90.0f, 0};
+        map.shipSpawns[5] = ShipSpawnPoint{Vector2{200.0f, 400.0f}, 270.0f, 1};
+        World world(config, map);
+        auto controllerSet = astroparty::ai::makeTeamControllerSet(world, "baseline-shooting", "baseline");
+
+        const auto [result, diagnostics] =
+            runInstrumentedTeamMatch(world, controllerSet.controllers, 80, controllerSet.strategies[0],
+                                     controllerSet.strategies[1]);
+
+        REQUIRE(result.shipsDestroyed[1] >= 1);
+        const auto& eliminatedShip = diagnostics.teams[1].ships[2];
+        CHECK(eliminatedShip.activeGoalTicks < result.ticksElapsed);
+        CHECK(eliminatedShip.objectiveLowProgressTicks <= eliminatedShip.activeGoalTicks);
+    }
+
     TEST_CASE("produces the same TeamMatchResult headless::runTeamMatch would, plus non-negative diagnostics") {
         SimulationConfig config;
         config.mode = GameMode::TeamResourceBattle;

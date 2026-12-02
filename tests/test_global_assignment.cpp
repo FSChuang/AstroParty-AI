@@ -7,6 +7,7 @@
 
 #include "astroparty/ai/ExactAssignmentSolver.hpp"
 #include "astroparty/ai/GlobalAssignmentTeamStrategy.hpp"
+#include "astroparty/ai/TeamControllerFactory.hpp"
 #include "astroparty/ai/TeamStrategy.hpp"
 #include "astroparty/core/GameMode.hpp"
 #include "astroparty/core/MapDefinition.hpp"
@@ -204,5 +205,15 @@ TEST_SUITE("GlobalAssignmentTeamStrategy") {
         }
         REQUIRE(world.ships()[0].isAlive());
         CHECK(strategy.assignGoals(world, 0, {0})[0].task.type != TeamTaskType::Inactive);
+    }
+
+    TEST_CASE("controller bundle exposes the exact stateful strategy instance driving its ships") {
+        World world(teamConfig(), buildMap());
+        auto controllerSet = astroparty::ai::makeTeamControllerSet(world, "global", "baseline");
+        REQUIRE(controllerSet.strategies[0]->lastDecisionStats().assignmentsEvaluated == 0);
+
+        (void)controllerSet.controllers[0]->decide(world, 0);
+
+        CHECK(controllerSet.strategies[0]->lastDecisionStats().assignmentsEvaluated > 0);
     }
 }
