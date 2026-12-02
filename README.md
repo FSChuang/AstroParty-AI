@@ -41,18 +41,17 @@ automated AI-vs-AI evaluation possible in the first place.
   checker with bounded obstacle-removal repair, and a stdlib+matplotlib
   analysis script (`scripts/analyze_generated_maps.py`) — see
   [`docs/PROCEDURAL_GENERATION.md`](docs/PROCEDURAL_GENERATION.md)
-- A rule-based **3v3 AI module** (`ai/`) with **four selectable team
-  strategies** sharing the same steering/movement primitives: `baseline`
-  (simpler fixed-role opponent), `strategic` (utility-based, dynamically
-  assigns Collector / Defender / Interceptor / Escort roles every tick),
-  `fixed` (a literally fixed role-by-index assignment, never reassigned),
-  and `hysteresis` (`strategic`'s same logic, plus role commitment to
-  resist threshold oscillation) — no neural networks, no learned
-  policies, fully deterministic; see
-  [`docs/AI_EVALUATION.md`](docs/AI_EVALUATION.md)
+- A rule-based **3v3 AI module** (`ai/`) with historical fixed/greedy
+  comparators and `global`, an exact team-level assignment strategy over
+  concrete resource, return, defense, interception, and escort tasks.
+  Resource tasks have capacity one and the exact solver maximizes an
+  explicit distance/urgency/switch-cost utility for all three ships at
+  once. `global-no-switch` is the matching ablation; see
+  [`docs/GLOBAL_ASSIGNMENT.md`](docs/GLOBAL_ASSIGNMENT.md)
 - A **match diagnostics** module (`diagnostics/`): precisely-defined,
-  per-ship measurements (low-progress ticks, shots fired, obstacle
-  contacts, role changes, resource delivery latency) for any Team
+  per-ship measurements (alive, goal-relative progress, shots fired,
+  obstacle contacts, role/task changes, duplicate targets, assignment
+  overhead, resource delivery latency) for any Team
   Resource Battle match, exposed via `AstroPartyAI-headless --diagnostics`
 - A simulation library (`astroparty_sim`) with **no SDL dependency**,
   independently unit-tested
@@ -63,10 +62,9 @@ automated AI-vs-AI evaluation possible in the first place.
 - A headless executable (`AstroPartyAI-headless`) that plays a full Classic
   Deathmatch or Team Resource Battle match with no window and exports a
   structured JSON result (optionally including the full diagnostics
-  above), plus two stdlib-only Python scripts
+  above), plus Python orchestration/analysis scripts
   (`scripts/run_team_experiments.py`, `scripts/run_strategy_comparison.py`)
-  for batch win-rate/score experiments and a 4-strategy, 3-map-family
-  comparison study (`experiments/`)
+  for paired, side-swapped evaluation across generated maps (`experiments/`)
 - Deterministic, reproducible simulation: no randomness anywhere in the
   core loop, verified by automated replay tests
 - JSON-loadable, validated simulation configuration (`SimulationConfig`)
@@ -84,7 +82,7 @@ See the [Roadmap](#roadmap) below for what's in progress or planned next.
 - **nlohmann/json** — configuration and map file parsing (fetched via CMake `FetchContent`)
 - **doctest** — unit testing, run through CTest (fetched via CMake `FetchContent`)
 - **GitHub Actions** — CI on Ubuntu and macOS
-- **Python** (standard library only) — offline analysis of headless match results; never part of the runtime simulation
+- **Python** (standard library plus matplotlib for figures) — offline orchestration/analysis only; never part of runtime simulation
 
 ## Installation / build
 
@@ -144,7 +142,7 @@ controller — this mode has no keyboard input):
 | `--mode <classic\|team>` | `classic` | Which game mode to run |
 | `--config <path>` | `configs/team_resource_battle.json` | `SimulationConfig` for `--mode team` |
 | `--map <path>` | `configs/maps/team_arena.json` | `MapDefinition` for `--mode team` |
-| `--team0-strategy <name>` | `strategic` | Team 0's AI — `strategic`, `baseline`, `fixed`, or `hysteresis` |
+| `--team0-strategy <name>` | `strategic` | Team 0's AI — `baseline`, `baseline-shooting`, `fixed`, `strategic`, `hysteresis`, `global-no-switch`, or `global` |
 | `--team1-strategy <name>` | `baseline` | Team 1's AI — same choices |
 
 ## Controls
@@ -191,7 +189,9 @@ Team Resource Battle (strategic AI vs. baseline AI, 3v3):
 
 ```json
 {
+  "schemaVersion": 2,
   "outcome": "TeamWon",
+  "terminationReason": "TimeLimitDecision",
   "winningTeamId": 0,
   "ticksElapsed": 3600,
   "teamScores": [2, 1],
@@ -206,7 +206,7 @@ Team Resource Battle (strategic AI vs. baseline AI, 3v3):
 | `--map <path>` | built-in two-ship layout | A `MapDefinition` JSON file |
 | `--max-ticks <N>` | `3600` | Fixed-step budget before declaring a timeout |
 | `--output <path>` | stdout | Where to write the JSON result |
-| `--team0-strategy <name>` | `strategic` | Team 0's AI (Team Resource Battle only) — `strategic`, `baseline`, `fixed`, or `hysteresis` |
+| `--team0-strategy <name>` | `strategic` | Team 0's AI (Team Resource Battle only) — `baseline`, `baseline-shooting`, `fixed`, `strategic`, `hysteresis`, `global-no-switch`, or `global` |
 | `--team1-strategy <name>` | `baseline` | Team 1's AI (Team Resource Battle only) — same choices |
 | `--diagnostics` | off | Team Resource Battle only: emit `{"result": ..., "diagnostics": ...}` with per-ship AI diagnostics (see `docs/AI_EVALUATION.md`) instead of the bare result |
 
@@ -234,7 +234,7 @@ kind of controller. See `docs/ARCHITECTURE.md` for the interface and its
 guarantees (a controller can observe the full match state but has no path
 to mutate it directly).
 
-## AI strategy comparison (Milestone 5)
+## AI strategy comparison
 
 `scripts/run_strategy_comparison.py` reproduces the full study: generates
 20 procedurally generated maps per family (open/clustered/chokepoint) and
@@ -255,6 +255,31 @@ side-swapped matches per map are a paired observation, not two
 independent samples). See [`docs/AI_EVALUATION.md`](docs/AI_EVALUATION.md)
 for the AI architecture audit, the diagnostics that motivated each new
 strategy, and the actual results.
+
+The held-out Milestone 6 evaluation uses new seeds and keeps M5 outputs
+unchanged:
+
+```sh
+python3 scripts/run_strategy_comparison.py \
+  --experiment-config experiments/configs/m6_global_assignment.json \
+  --mapgen-executable build/AstroPartyAI-mapgen \
+  --headless-executable build/AstroPartyAI-headless \
+  --maps-dir /tmp/astroparty_m6_maps \
+  --results-dir experiments/m6/results \
+  --analysis-dir experiments/m6/analysis
+```
+
+The result manifest records every held-out seed, map SHA-256, generator
+configuration hash, and simulation configuration hash. The predeclared
+primary comparison is `global` versus `hysteresis`; other pairings and
+family-specific intervals are secondary/exploratory.
+
+The completed 1,800-match held-out study found a +0.367 map-paired win-rate
+difference for `global` over `hysteresis` (95% bootstrap CI
+[+0.242, +0.492]). The switching penalty reduced mean task changes from
+38.14 to 20.26 but did not improve outcomes versus `global-no-switch`; its
+ablation interval crossed zero. See `docs/AI_EVALUATION.md` for the full,
+qualified interpretation.
 
 ## Procedural map generation
 
@@ -295,7 +320,7 @@ expressive-range analysis (`scripts/analyze_generated_maps.py`,
    ├─ entities/  Ship, Bullet, Resource
    ├─ physics/   Arena bounds, collision, obstacles
    ├─ ai/        Steering, unit behaviors, TeamShipController,
-   │             Baseline/Utility/FixedRole/Hysteresis TeamStrategy
+   │             historical strategies, exact GlobalAssignmentTeamStrategy
    ├─ procgen/   MapGenerator, MapValidity, MapRepair,
    │             GenerationPipeline, MapMetrics
    ├─ diagnostics/ MatchDiagnostics (instrumented match runner)
@@ -326,6 +351,19 @@ window, no display, and no input device — which is also exactly what makes
 it safe to run in CI. See `docs/ARCHITECTURE.md` for current test/assertion
 counts and sanitizer usage.
 
+## Current limitations
+
+- Every strategy still shares the original reactive steering: no path
+  planning, predictive interception, braking, or dynamically feasible
+  travel-time estimate is implemented. Global utility uses normalized
+  Euclidean distance only as an interpretable effort proxy.
+- Geometric PCG reachability does not guarantee controllability under the
+  ship's continuous acceleration and clockwise-only turning dynamics.
+- `shipsDestroyed` is a compatibility field counting deaths suffered by
+  each team, not kills credited to that team.
+- Wall-clock diagnostics measure overhead but never influence simulation
+  decisions; timing values are expected to vary between machines.
+
 ## Roadmap
 
 - [x] **Milestone 1** — Minimal playable two-player graphical game, simulation/rendering separation
@@ -333,7 +371,7 @@ counts and sanitizer usage.
 - [x] **Milestone 3** — Functional obstacles, a Team Resource Battle mode (3v3), rule-based unit AI, and a strategic team-AI layer evaluated against a baseline
 - [x] **Milestone 4** — Parameterized procedural map generation (3 map families), an automatic structural/geometric validity checker with bounded repair, and an expressive-range analysis of 200+ generated maps
 - [x] **Milestone 5** — Per-ship AI diagnostics, two new team strategies (fixed-role and utility-with-hysteresis) compared against the existing baseline/strategic AI across 360 matches on 60 generated maps
-- [ ] **Milestone 6** — Reinforcement-learning-based agents; wider-scale experiments
+- [x] **Milestone 6** — Exact global multi-agent task allocation, corrected diagnostics, and held-out paired evaluation
 
 ## License and acknowledgments
 

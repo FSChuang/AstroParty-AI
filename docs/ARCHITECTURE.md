@@ -323,6 +323,8 @@ TeamObservations (pure World queries)
 ITeamStrategy::assignGoals()  →  vector<ShipGoal>     (team-level: "what should
   BaselineTeamStrategy                                  each ship be doing?")
   UtilityTeamStrategy
+  FixedRoleTeamStrategy / HysteresisTeamStrategy
+  GlobalAssignmentTeamStrategy
         │
         ▼
 UnitBehaviors::moveToward() / pursueAndAttack()  →  ShipAction   (unit-level:
@@ -353,18 +355,19 @@ TeamShipController::decide()  →  implements IShipController
   `World`, so firing while turning is harmless, just sometimes wasted).
 - **`TeamShipController`**: adapts an `ITeamStrategy` to `IShipController`.
   Multiple `TeamShipController`s on one team share one `ITeamStrategy`
-  instance (`shared_ptr`) and each independently calls `assignGoals()` with
-  identical inputs every tick; since `assignGoals()` is a pure function of
-  `World`'s current state, this redundant recomputation (3 calls instead of
-  1, for a 3-ship team) is simple, correct, and a non-issue at this
-  project's scale. `decide()` looks up its own ship's goal, then dispatches
+  instance (`shared_ptr`) and each calls `assignGoals()` with identical
+  inputs. Stateless strategies may recompute; stateful `hysteresis` and
+  `global` cache by team/tick so state advances exactly once. `decide()`
+  looks up its own ship's goal, then dispatches
   `Interceptor`/`Escort` goals to `pursueAndAttack()` and
   `Collector`/`Defender` goals to `moveToward()`.
 
 ### Team-level strategic AI
 
 `ITeamStrategy::assignGoals(world, teamId, teamShipIds)` returns one
-`ShipGoal { role, targetPosition, targetShipId }` per ship, in order. This
+`ShipGoal { role, targetPosition, targetShipId, task }` per ship, in order.
+`task` is a stable concrete identity used for switching cost and diagnostics;
+the movement layer continues to consume role/position/ship target. This
 is the **entire information flow** between the team-strategy layer and the
 unit-controller layer: a strategy never produces a `ShipAction` itself
 (it doesn't know how to steer), and a controller never decides roles itself
@@ -374,8 +377,8 @@ strictly separated through this one data structure.
 Suggested roles are `Collector`, `Defender`, `Interceptor`, `Escort`; not
 every situation uses all four.
 
-`UtilityTeamStrategy` is this project's real strategic AI: a simple,
-explainable, **utility/priority-based** assignment, recomputed from scratch
+`UtilityTeamStrategy` is the original strategic AI: a simple, explainable
+**priority-rule/greedy** assignment, recomputed from scratch
 every tick with no persisted "sticky" state, consuming ships from a shared
 pool of this team's not-yet-assigned, alive ships in priority order:
 
@@ -411,8 +414,10 @@ something meaningful to be evaluated against:
   last on the team is always a `Collector`; the last is always a
   `Defender`. There is no `Interceptor` or `Escort` role here at all.
 - Collectors always greedily target the nearest available resource.
-- The Defender patrols its own home region, engaging the nearest enemy only
-  if one strays within a fixed radius of it -- reactive, not coordinated.
+- The Defender patrols its own home region and chases the nearest intruder
+  within a fixed radius. The historical `baseline` retains its original
+  non-shooting `Defender` role for reproducibility; `baseline-shooting`
+  emits an attacking role for this case and is the corrected variant.
 - A carrying ship still always overrides to heading home (the one piece of
   behavior every role must share, or it could never actually score).
 
@@ -443,6 +448,10 @@ shared verbatim by both the headless executable and the graphical
 `Application` so a 3v3 match is wired up identically regardless of which one
 is observing it.
 
+Instrumented composition uses `makeTeamControllerSet`, which returns those
+controllers together with the exact two shared strategy instances. This
+prevents diagnostics from reconstructing a separate stateful strategy.
+
 `World` has two constructors: the default one (`World()`), which uses
 `SimulationConfig{}` and `MapDefinition::defaultTwoShipMap()` and is exactly
 Milestone 1's behavior (existing tests and the graphical game both still use
@@ -464,12 +473,30 @@ via `AstroPartyAI-headless --diagnostics`. See
 the AI audit that motivated it, and the resulting experiment results; this
 file does not repeat it.
 
+### Milestone 6: exact global assignment and schema-v2 diagnostics
+
+`GlobalAssignmentTeamStrategy` (`"global"`) constructs concrete resource,
+return-home, defense, interception, and escort tasks, scores every feasible
+ship-task edge, and exactly maximizes total utility under task capacities.
+`"global-no-switch"` is identical except for a zero switching penalty. See
+[`docs/GLOBAL_ASSIGNMENT.md`](GLOBAL_ASSIGNMENT.md) for the utility equation,
+constraints, exact-search complexity, and ablation contract.
+
+Team match JSON schema v2 preserves `outcome` and all v1 fields while adding
+`terminationReason`: `ScoreLimit`, `TimeLimitDecision`, `TimeLimitDraw`, or
+`ExternalRunnerTimeout`. Diagnostics schema v2 preserves the M5
+`lowProgressTicks` field and adds an alive-only, stable-task,
+distance-to-objective metric plus task switching, duplicate resource
+targeting, concrete task coverage, and decision overhead.
+
 ## Why a fixed timestep
 
 `Application::run()` measures real elapsed wall-clock time with
 `std::chrono::steady_clock` and accumulates it; `World::step()` is then
-called repeatedly with a **fixed** `deltaSeconds` (`config.fixedDeltaSeconds()`,
-`1/60` s by default) until the accumulator drops below that threshold.
+called repeatedly with a fixed `1/60` second delta until the accumulator
+drops below that threshold. Current checked-in configs also use 60 Hz; a
+non-60-Hz custom config would therefore differ from the headless runner,
+which uses `config.fixedDeltaSeconds()`.
 Rendering happens once per loop iteration, independent of how many (zero,
 one, or several) fixed steps just ran. `headless::runMatch` uses the same
 fixed `deltaSeconds` with no wall-clock measurement at all -- it just calls
@@ -532,7 +559,7 @@ validation, pickup/delivery/scoring/drop-on-elimination/respawn/reset,
 cumulative metrics), `World`'s Classic Deathmatch orchestration (including
 map-driven spawning), `SimulationConfig` and `MapDefinition`
 validation/loading, `ScriptedShipController`, the `ai/` module (steering
-primitives, `moveToward`/`pursueAndAttack`, all four team strategies' role
+primitives, `moveToward`/`pursueAndAttack`, all team strategies' role
 assignment, dynamic reassignment, and hysteresis commitment behavior,
 `TeamShipController`), both `headless::runMatch` and `headless::runTeamMatch`
 (win, draw, timeout, determinism, and result serialization), the `procgen/`
